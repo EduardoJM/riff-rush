@@ -7,9 +7,9 @@ export const LANE_CSS = ['#18e0ff', '#ff2e88', '#a8ff2e', '#ffae1a', '#9a5cff'];
 export const DEFAULT_KEYS = [
   { code: 'KeyA', label: 'A' },
   { code: 'KeyS', label: 'S' },
-  { code: 'KeyD', label: 'D' },
   { code: 'KeyJ', label: 'J' },
   { code: 'KeyK', label: 'K' },
+  { code: 'KeyL', label: 'L' },
 ];
 
 // Teclas com função fixa, que não podem ser usadas nas pistas.
