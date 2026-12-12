@@ -60,6 +60,7 @@ export class Game {
     this.pressed = new Array(this.lanes).fill(false);
     this.holding = new Set();
     this.t = -LEAD_IN;
+    this.lastCount = 0;
 
     this.stage.build(this.lanes);
   }
@@ -244,7 +245,11 @@ export class Game {
     h.energy(this.energy, this.energyActive, this.energy >= 0.5 && !this.energyActive);
     h.progress(Math.max(0, t) / this.duration);
     const c = this.clock;
-    h.countdown(t < 0 && !c.waiting ? Math.ceil(-t) : 0);
+    const count = t < 0 && !c.waiting ? Math.ceil(-t) : 0;
+    // baquetas a cada número novo da contagem (não repete ao pausar/carregar)
+    if (count && count !== this.lastCount) this.engine.playSticks();
+    if (count) this.lastCount = count;
+    h.countdown(count);
     // trechos longos sem notas: avisa, para não parecer que o jogo travou
     const next = this.notes[this.ptr];
     const gap = next ? next.time - t : 0;
