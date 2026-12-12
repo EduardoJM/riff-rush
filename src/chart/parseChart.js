@@ -1,0 +1,231 @@
+// Parser do formato .chart (Clone Hero / Moonscraper / FeedBack).
+//
+// Estrutura do arquivo:
+//   [Song]       { Resolution = 192, Offset = 0, Name = "…", MusicStream = "song.ogg" … }
+//   [SyncTrack]  { 0 = TS 4   |  0 = B 120000 (BPM × 1000)  |  0 = A 123 (âncora, ignorada) }
+//   [Events]     { 0 = E "section Intro" }
+//   [ExpertSingle], [HardDoubleBass], … {
+//       768 = N 0 192   nota: traste 0–4, 5 = forçada, 6 = tap, 7 = aberta; sustain em ticks
+//       768 = S 2 1536  frase de star power
+//       768 = E solo    eventos locais
+//   }
+
+export const CHART_DIFFS = { easy: 'Easy', medium: 'Medium', hard: 'Hard', expert: 'Expert' };
+
+// Instrumentos de 5 trastes que o jogo sabe tocar, em ordem de preferência.
+export const INSTRUMENTS = [
+  { key: 'Single', label: 'Guitarra', stems: ['guitar'] },
+  { key: 'DoubleGuitar', label: 'Guitarra co-op', stems: ['guitar'] },
+  { key: 'DoubleRhythm', label: 'Guitarra base', stems: ['rhythm'] },
+  { key: 'DoubleBass', label: 'Baixo', stems: ['bass', 'rhythm'] },
+  { key: 'Keyboard', label: 'Teclado', stems: ['keys'] },
+];
+
+const SECTION_RE = /^\[(.+)\]$/;
+const EVENT_RE = /^(\d+)\s*=\s*([A-Za-z]+)\s*(.*)$/;
+const KV_RE = /^([A-Za-z0-9_]+)\s*=\s*(.*)$/;
+
+/** Decodifica o arquivo respeitando BOM de UTF-8 / UTF-16. */
+export function decodeChartText(buffer) {
+  const b = new Uint8Array(buffer);
+  if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder('utf-16le').decode(b);
+  if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder('utf-16be').decode(b);
+  return new TextDecoder('utf-8').decode(b).replace(/^﻿/, '');
+}
+
+const unquote = (s) => s.trim().replace(/^"(.*)"$/, '$1');
+
+/**
+ * Lê o texto do .chart e devolve os dados brutos (ainda em ticks).
+ * Lança erro se não parecer um .chart.
+ */
+export function parseChart(text) {
+  const sections = {};
+  let current = null;
+  let inBody = false;
+
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const sec = line.match(SECTION_RE);
+    if (sec) {
+      current = sections[sec[1].trim()] = [];
+      inBody = false;
+      continue;
+    }
+    if (line === '{') { inBody = true; continue; }
+    if (line === '}') { inBody = false; current = null; continue; }
+    if (current && inBody) current.push(line);
+  }
+
+  if (!sections.Song && !sections.SyncTrack) {
+    throw new Error('Isso não parece um arquivo .chart (faltam [Song] e [SyncTrack]).');
+  }
+
+  // [Song]
+  const meta = {};
+  for (const line of sections.Song || []) {
+    const m = line.match(KV_RE);
+    if (m) meta[m[1]] = unquote(m[2]);
+  }
+  const resolution = Number(meta.Resolution) || 192;
+  const offset = Number(meta.Offset) || 0;
+
+  // [SyncTrack]
+  const tempos = [];
+  const timeSigs = [];
+  for (const line of sections.SyncTrack || []) {
+    const m = line.match(EVENT_RE);
+    if (!m) continue;
+    const tick = Number(m[1]);
+    const args = m[3].trim().split(/\s+/).map(Number);
+    if (m[2] === 'B' && args[0] > 0) tempos.push({ tick, bpm: args[0] / 1000 });
+    else if (m[2] === 'TS' && args[0] > 0) {
+      timeSigs.push({ tick, num: args[0], den: Math.pow(2, Number.isFinite(args[1]) ? args[1] : 2) });
+    }
+  }
+  tempos.sort((a, b) => a.tick - b.tick);
+  if (!tempos.length || tempos[0].tick > 0) tempos.unshift({ tick: 0, bpm: tempos[0]?.bpm || 120 });
+  timeSigs.sort((a, b) => a.tick - b.tick);
+  if (!timeSigs.length || timeSigs[0].tick > 0) timeSigs.unshift({ tick: 0, num: 4, den: 4 });
+
+  // [Events] — seções da música (para referência)
+  const sectionsList = [];
+  for (const line of sections.Events || []) {
+    const m = line.match(EVENT_RE);
+    if (m && m[2] === 'E') {
+      const s = unquote(m[3]).match(/^section\s+(.+)$/);
+      if (s) sectionsList.push({ tick: Number(m[1]), name: s[1].replace(/_/g, ' ') });
+    }
+  }
+
+  // Trilhas de notas: "<Dificuldade><Instrumento>"
+  const tracks = {};
+  for (const [name, lines] of Object.entries(sections)) {
+    const m = name.match(/^(Easy|Medium|Hard|Expert)(.+)$/);
+    if (!m) continue;
+    const notes = [];
+    const phrases = [];
+    const flags = new Map(); // tick -> {forced, tap}
+    for (const line of lines) {
+      const e = line.match(EVENT_RE);
+      if (!e) continue;
+      const tick = Number(e[1]);
+      const args = e[3].trim().split(/\s+/).map(Number);
+      if (e[2] === 'N') {
+        const [fret, len = 0] = args;
+        if (fret >= 0 && fret <= 4) notes.push({ tick, fret, len });
+        else if (fret === 7) notes.push({ tick, fret: 'open', len });
+        else if (fret === 5 || fret === 6) {
+          const f = flags.get(tick) || {};
+          f[fret === 5 ? 'forced' : 'tap'] = true;
+          flags.set(tick, f);
+        }
+      } else if (e[2] === 'S' && args[0] === 2) {
+        phrases.push({ tick, len: args[1] || 0 });
+      }
+    }
+    if (notes.length) {
+      notes.sort((a, b) => a.tick - b.tick);
+      phrases.sort((a, b) => a.tick - b.tick);
+      (tracks[m[2]] ||= {})[m[1]] = { notes, phrases, flags };
+    }
+  }
+
+  return { meta, resolution, offset, tempos, timeSigs, sections: sectionsList, tracks };
+}
+
+/** Conversor tick -> segundos usando o mapa de andamentos. */
+export function makeTiming(chart) {
+  const { resolution, tempos } = chart;
+  const marks = [];
+  let sec = 0;
+  for (let i = 0; i < tempos.length; i++) {
+    if (i > 0) {
+      const prev = tempos[i - 1];
+      sec += ((tempos[i].tick - prev.tick) / resolution) * (60 / prev.bpm);
+    }
+    marks.push({ tick: tempos[i].tick, bpm: tempos[i].bpm, sec });
+  }
+  return (tick) => {
+    let lo = 0, hi = marks.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (marks[mid].tick <= tick) lo = mid;
+      else hi = mid - 1;
+    }
+    const m = marks[lo];
+    return m.sec + ((tick - m.tick) / resolution) * (60 / m.bpm);
+  };
+}
+
+/** Escolhe o instrumento a usar: o primeiro da lista de preferência presente no arquivo. */
+export function pickInstrument(chart) {
+  return INSTRUMENTS.find((i) => chart.tracks[i.key]) || null;
+}
+
+/**
+ * Converte uma trilha (instrumento + dificuldade) em notas do jogo, em segundos.
+ * Notas abertas (sem traste) não existem neste jogo e são ignoradas.
+ */
+export function buildNotes(chart, instrumentKey, chartDiff, extraOffset = 0) {
+  const track = chart.tracks[instrumentKey]?.[chartDiff];
+  if (!track) return null;
+  const toSec = makeTiming(chart);
+  const shift = chart.offset + extraOffset;
+
+  const phraseOf = (tick) => {
+    for (let i = 0; i < track.phrases.length; i++) {
+      const p = track.phrases[i];
+      if (tick >= p.tick && tick <= p.tick + p.len) return i;
+      if (p.tick > tick) break;
+    }
+    return null;
+  };
+
+  let maxFret = 0;
+  let skippedOpen = 0;
+  const notes = [];
+  for (const n of track.notes) {
+    if (n.fret === 'open') { skippedOpen++; continue; }
+    maxFret = Math.max(maxFret, n.fret);
+    const time = toSec(n.tick) + shift;
+    // sustains muito curtos (menos de 1/4 de tempo) viram notas normais
+    const dur = n.len > chart.resolution / 4 ? toSec(n.tick + n.len) + shift - time : 0;
+    notes.push({ time, lane: n.fret, dur, phrase: phraseOf(n.tick) });
+  }
+  // dois N no mesmo tick e traste (arquivo malformado): mantém um só
+  notes.sort((a, b) => a.time - b.time || a.lane - b.lane);
+  const dedup = notes.filter((n, i) => i === 0 || n.time !== notes[i - 1].time || n.lane !== notes[i - 1].lane);
+  return { notes: dedup, maxFret, skippedOpen };
+}
+
+/** Linhas de batida (uma por tempo, forte no início de cada compasso). */
+export function buildBeats(chart, untilSec, extraOffset = 0) {
+  const toSec = makeTiming(chart);
+  const shift = chart.offset + extraOffset;
+  const { resolution, timeSigs } = chart;
+  const beats = [];
+  for (let i = 0; i < timeSigs.length; i++) {
+    const ts = timeSigs[i];
+    const end = timeSigs[i + 1]?.tick ?? Infinity;
+    const beatTicks = resolution * (4 / ts.den);
+    let k = 0;
+    for (let tick = ts.tick; tick < end; tick += beatTicks, k++) {
+      const time = toSec(tick) + shift;
+      if (time > untilSec) return beats;
+      beats.push({ time, strong: k % ts.num === 0 });
+    }
+  }
+  return beats;
+}
+
+/** song.ini: [song] name = … artist = … delay = … */
+export function parseIni(text) {
+  const out = {};
+  for (const raw of text.split(/\r?\n/)) {
+    const m = raw.trim().match(/^([^=;#[]+?)\s*=\s*(.*)$/);
+    if (m) out[m[1].toLowerCase()] = m[2].trim();
+  }
+  return out;
+}

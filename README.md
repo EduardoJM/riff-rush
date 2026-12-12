@@ -1,0 +1,171 @@
+# Riff Rush
+
+Jogo de ritmo no estilo "guitarra de botões" para o navegador, em **Canvas 2D**, sem bibliotecas.
+As notas vêm de um arquivo **`.chart`** (formato do Clone Hero) e a música vem de um
+**vídeo do YouTube**, exibido acima da pista. O vídeo é o relógio do jogo: as notas seguem o tempo
+dele.
+
+## Como rodar
+
+```bash
+npm install
+npm run dev       # abre em http://localhost:5173
+npm run build     # gera a versão estática em dist/
+```
+
+Precisa de internet (para o YouTube).
+
+## Músicas
+
+As músicas ficam numa pasta pública, servida junto com o jogo:
+
+```
+public/
+  songs.json                      lista de músicas
+  charts/<banda-musica>/
+    notes.chart                   notas (formato do Clone Hero)
+    song.ini                      opcional
+```
+
+O menu tem o visual de um celular, segurado por uma mão em estilo cartoon (desenhada em SVG no
+`index.html`). O celular sobe do pé da tela quando o menu aparece e desce quando a partida começa.
+O menu funciona em etapas:
+
+1. **Músicas**: a lista do `songs.json`, com uma capa gerada a partir do nome. A última música
+   jogada fica marcada.
+2. **Dificuldade**: dados da música (instrumento, duração, BPM), as quatro dificuldades com o
+   recorde de cada uma, e o botão **JOGAR** (clique duplo numa dificuldade também começa).
+   Dificuldades que o chart não tem, ou que estão inacabadas, aparecem desabilitadas.
+
+O ⚙ no topo da lista abre as **Configurações** (teclas). `Esc` ou ‹ volta para a lista. Ao sair
+de uma partida, o menu volta na tela de dificuldade da mesma música. Em telas pequenas o celular
+ocupa a tela toda.
+
+### `songs.json`
+
+```json
+{
+  "songs": [
+    {
+      "nome": "Nome da Música",
+      "banda": "Banda",
+      "ano": 1970,
+      "youtube": "https://www.youtube.com/watch?v=XXXXXXXXXXX",
+      "inicioNoVideo": 12.5,
+      "chart": "charts/banda-nome-da-musica/notes.chart",
+      "ini": "charts/banda-nome-da-musica/song.ini"
+    }
+  ]
+}
+```
+
+| Campo | |
+|---|---|
+| `nome`, `banda` | obrigatórios; têm prioridade sobre o que estiver no chart |
+| `ano` | opcional |
+| `youtube` | link do vídeo (watch, youtu.be, shorts, music.youtube.com ou só o ID). Precisa ser a mesma versão da música do chart |
+| `inicioNoVideo` | segundo do vídeo em que o tempo 0 do chart acontece (padrão 0). Clipes costumam ter introdução: comece com o segundo em que a música começa e ajuste até as notas baterem. Valores negativos também valem |
+| `chart` | caminho do `.chart`, relativo a `public/` |
+| `ini` | opcional: caminho do `song.ini` (lê `delay`, `song_length`, `charter`) |
+
+Uma entrada com problema (campo faltando, link inválido, chart que não existe ou não abre) aparece
+na lista em vermelho, com o motivo, e não impede as outras de funcionar. O `songs.json` é lido a cada
+vez que a página abre, então basta recarregar depois de editar.
+
+### Adicionar uma música pelo terminal
+
+```bash
+npm run add-song -- "~/Downloads/Banda - Música (Charter)" --youtube "https://youtu.be/XXXXXXXXXXX" --inicio 12.5
+```
+
+O script copia o `notes.chart` e o `song.ini` da pasta para `public/charts/<banda-musica>/`, confere se
+o chart abre, e adiciona a música no `songs.json` (ou atualiza, se ela já estiver lá). Nome, banda e
+ano vêm do `song.ini`/chart; para trocar, use `--nome`, `--banda` e `--ano`. Rodar de novo com outro
+`--inicio` só atualiza o ajuste.
+
+Durante a partida: o vídeo carrega, começa 3 s antes da música (para a contagem) e o jogo segue
+o tempo dele. No carregamento o vídeo é **pré-carregado**: toca mudo e invisível até ter ~8 s no
+buffer, mede quanto o player demora para reagir ao play e volta ao início. Com isso o play da
+partida é pedido com essa antecedência e o vídeo já está rodando quando a contagem termina, sem o
+jogo parar esperando. Pequenas diferenças entre as notas e o vídeo são corrigidas aos poucos
+(as notas andam um pouco mais rápido ou devagar), sem saltos. Se o vídeo parar para carregar, as notas param junto. Pausar o jogo pausa o vídeo.
+Se o navegador bloquear o vídeo de começar com som, aparece "Clique no vídeo para começar".
+
+## Controles
+
+| Ação | Teclas |
+|---|---|
+| Pistas 1–5 | `A` `S` `D` `J` `K` (padrão) |
+| Ativar Energia (x2) | `Espaço` / `Enter` / `Shift` direito |
+| Pausar | `Esc` |
+
+As teclas das pistas podem ser trocadas em **Configurações**: clique na tecla e aperte a nova
+(se ela já estiver em outra pista, as duas trocam de lugar). A escolha fica salva no
+`localStorage` junto com as outras configurações (`riffrush.settings`).
+Com 3 ou 4 pistas valem as primeiras teclas.
+
+Em celular/tablet aparecem botões na tela.
+
+## Regras
+
+- **Acerto**: aperte quando a nota estiver na linha. *Perfeito* ou *Bom* dependem da precisão.
+- **Notas longas**: mantenha a tecla pressionada até o fim do rastro para pontos extras.
+- **Combo / multiplicador**: a cada 10 acertos seguidos o multiplicador sobe (até x4).
+  Errar uma nota, ou apertar a pista errada quando havia nota para tocar, zera o combo.
+- **Energia**: as notas ciano brilhantes (as frases de star power do chart) formam frases.
+  Complete a frase inteira para encher a barra; com metade dela, aperte `Espaço` para dobrar o
+  multiplicador.
+
+## Formato `.chart`
+
+| Parte | Uso |
+|---|---|
+| `[Song]` | `Name`, `Artist`, `Charter`, `Resolution` (ticks por tempo) e `Offset` (s) |
+| `[SyncTrack]` | mudanças de andamento (`B`) e de compasso (`TS`), convertendo ticks em segundos |
+| `[Events]` | seções da música (`section …`) |
+| `[<Dificuldade><Instrumento>]` | notas `N 0–4` com sustain, frases de star power `S 2` |
+| `song.ini` | `name`, `artist`, `charter` e `delay` (ms) têm prioridade sobre o `.chart` |
+
+- **Instrumento**: usa a guitarra (`Single`); se não houver, guitarra co-op, guitarra base, baixo ou
+  teclado, nessa ordem. Bateria não é suportada.
+- **Dificuldades**: Fácil, Médio, Difícil e Expert correspondem às do chart. As que o arquivo não
+  tem ficam desabilitadas no menu. O número de pistas segue os trastes usados pelo chart.
+- **Dificuldades inacabadas**: muitos charters só terminam o Expert e deixam poucas notas soltas nas
+  outras dificuldades. Se as notas de uma dificuldade cobrem menos de 40% da música, ela aparece como
+  "inacabada" e fica desabilitada (o jogo usa a mais próxima completa).
+- **Duração**: usa o `song_length` do `song.ini` quando existe; a partida termina logo depois da
+  última nota da dificuldade jogada. Em trechos longos sem notas aparece "Próxima nota em X s".
+- **Limitações**: o jogo é só de apertar (sem palhetada), então HOPO, notas forçadas e tap são
+  tratados como notas normais. Notas abertas não existem aqui e são ignoradas (o menu avisa
+  quantas). Arquivos `notes.mid` ainda não são suportados. Os arquivos de áudio da pasta são
+  ignorados: o som vem só do YouTube.
+
+## Sincronia
+
+A velocidade das notas é a de cada dificuldade e o vídeo toca no volume máximo (use o volume do
+sistema). Para acertar notas adiantadas ou atrasadas, ajuste o `inicioNoVideo` da música no
+`songs.json`.
+
+## Estrutura
+
+```
+src/
+  main.js            UI, telas, loop principal
+  game.js            regras: julgamento, combo, notas longas, energia
+  clock.js           relógio da partida guiado pelo vídeo (carregar, contagem, buffering, pausa)
+  video.js           player do YouTube e tempo suavizado do vídeo
+  stage.js           visual em Canvas 2D: pista em perspectiva, notas, efeitos, cenário
+  input.js           teclado e botões de toque
+  config.js          dificuldades, cores, teclas, pontuação
+  audio/
+    engine.js        Web Audio só para o som de erro
+  chart/
+    parseChart.js    parser do .chart, mapa de andamentos, song.ini
+    chartSong.js     notas e batidas por dificuldade
+    library.js       lê o songs.json e baixa o chart de cada música
+public/
+  songs.json         lista de músicas
+  charts/            charts das músicas
+scripts/
+  add-song.mjs       npm run add-song: copia um chart e cadastra no songs.json
+```

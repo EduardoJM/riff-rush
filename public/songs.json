@@ -1,0 +1,21 @@
+{
+  "songs": [
+    {
+      "nome": "Iron Man",
+      "banda": "Black Sabbath",
+      "ano": 1970,
+      "youtube": "https://www.youtube.com/watch?v=b3-QqGVt-tM",
+      "inicioNoVideo": -2,
+      "chart": "charts/black-sabbath-iron-man/notes.chart"
+    },
+    {
+      "nome": "Stairway To Heaven",
+      "banda": "Led Zeppelin",
+      "ano": 1971,
+      "youtube": "https://www.youtube.com/watch?v=QkF3oxziUI4",
+      "inicioNoVideo": -0.4,
+      "chart": "charts/led-zeppelin-stairway-to-heaven/notes.chart",
+      "ini": "charts/led-zeppelin-stairway-to-heaven/song.ini"
+    }
+  ]
+}
