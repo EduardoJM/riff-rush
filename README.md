@@ -15,6 +15,19 @@ npm run build     # gera a versão estática em dist/
 
 Precisa de internet (para o YouTube).
 
+## Deploy
+
+Cada push na branch `main` publica o jogo no GitHub Pages pelo workflow
+[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) (também dá para rodar à mão em
+*Actions → Deploy no GitHub Pages → Run workflow*). O site fica em
+`https://<usuário>.github.io/<repositório>/`.
+
+Na primeira vez, ative o Pages no repositório: *Settings → Pages → Build and deployment →
+Source: GitHub Actions*.
+
+O workflow passa o caminho do site (`/<repositório>/`) para o Vite em `BASE_PATH`
+(ver [`vite.config.js`](vite.config.js)); localmente o jogo continua na raiz.
+
 ## Músicas
 
 As músicas ficam numa pasta pública, servida junto com o jogo:
@@ -166,6 +179,9 @@ src/
 public/
   songs.json         lista de músicas
   charts/            charts das músicas
+.github/workflows/
+  deploy.yml         build e deploy no GitHub Pages
+vite.config.js       caminho base do site (BASE_PATH)
 scripts/
   add-song.mjs       npm run add-song: copia um chart e cadastra no songs.json
 ```
