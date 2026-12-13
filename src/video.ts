@@ -1,57 +1,28 @@
 // Player do YouTube exibido acima da pista. É a fonte da música e do relógio
 // do jogo: o tempo das notas é derivado do tempo do vídeo.
 
-let apiPromise = null;
-
-function loadApi() {
-  if (window.YT?.Player) return Promise.resolve(window.YT);
-  if (apiPromise) return apiPromise;
-  apiPromise = new Promise((resolve, reject) => {
-    const prev = window.onYouTubeIframeAPIReady;
-    window.onYouTubeIframeAPIReady = () => {
-      prev?.();
-      resolve(window.YT);
-    };
-    const s = document.createElement('script');
-    s.src = 'https://www.youtube.com/iframe_api';
-    s.onerror = () => {
-      apiPromise = null;
-      reject(new Error('Não foi possível carregar o YouTube (sem internet?)'));
-    };
-    document.head.appendChild(s);
-  });
-  return apiPromise;
-}
-
-/** Extrai o ID de um link do YouTube (watch, youtu.be, shorts, embed) ou ID puro. */
-export function parseYouTubeId(input) {
-  const s = (input || '').trim();
-  if (!s) return null;
-  if (/^[\w-]{11}$/.test(s)) return s;
-  try {
-    const u = new URL(s.startsWith('http') ? s : 'https://' + s);
-    const host = u.hostname.replace(/^www\.|^m\.|^music\./, '');
-    if (host === 'youtu.be') return u.pathname.slice(1, 12) || null;
-    if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
-      const v = u.searchParams.get('v');
-      if (v && /^[\w-]{11}$/.test(v)) return v;
-      const m = u.pathname.match(/^\/(?:embed|shorts|live|v)\/([\w-]{11})/);
-      if (m) return m[1];
-    }
-  } catch {
-    /* não é URL */
-  }
-  return null;
-}
-
-export const YT_STATE = { UNSTARTED: -1, ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 };
+import type { Rect } from './utils/math/rect.ts';
+import { loadApi, parseYouTubeId, YouTubeState } from './integrations/youtube.ts';
 
 const PRELOAD_SECONDS = 8; // quanto do vídeo deixar no buffer antes da partida
 const SNAP = 0.25;   // diferença (s) a partir da qual o relógio pula direto para o tempo do vídeo
 const BLEND = 0.12;  // fração da diferença corrigida por amostra (suaviza o tremor)
 
 export class VideoPlayer {
-  constructor(wrap) {
+  readonly wrap: HTMLElement;
+  player: YT.Player | null;
+  ready: boolean;
+  videoId: string | null;
+  error: string | null;
+  /** último tempo suavizado do vídeo (s) */
+  anchor: number;
+  /** momento (s, performance.now) em que anchor foi calculado */
+  stamp: number;
+  /** último tempo bruto informado pelo YouTube */
+  prevRaw: number;
+  playLatency: number;
+
+  constructor(wrap: HTMLElement) {
     this.wrap = wrap;
     this.player = null;
     this.ready = false;
@@ -70,46 +41,64 @@ export class VideoPlayer {
    * O YouTube avisa que está tocando com atraso: quando o aviso chega o vídeo já
    * andou um pouco a partir de `from`, e esse trecho é descontado do tempo total.
    */
-  startDelay(elapsed, from) {
-    const advanced = Math.max(0, this.player.getCurrentTime() - from);
+  startDelay(elapsed: number, from: number): number {
+    const advanced = Math.max(0, (this.player?.getCurrentTime() ?? from) - from);
     return Math.max(0, elapsed - advanced);
   }
 
   /** Atualiza a estimativa de latência do play (média móvel, com limites). */
-  notePlayLatency(s) {
-    if (!(s >= 0)) return;
+  notePlayLatency(s: number): void {
+    if (!(s >= 0)) {
+      return;
+    }
     this.playLatency = Math.min(1.5, 0.6 * this.playLatency + 0.4 * s);
   }
 
-  show() { this.wrap.classList.remove('hidden'); }
-  hide() { this.wrap.classList.add('hidden'); }
+  show(): void { this.wrap.classList.remove('hidden'); }
+  hide(): void { this.wrap.classList.add('hidden'); }
 
   /** Deixa o vídeo clicável (necessário quando o navegador bloqueia o play automático). */
-  setClickable(on) { this.wrap.classList.toggle('clickable', on); }
+  setClickable(on: boolean): void { this.wrap.classList.toggle('clickable', on); }
 
   /** Espera uma condição (verificada a cada 50 ms); falha só se o vídeo der erro. */
-  async _waitFor(cond, ms, step = 50) {
+  private async _waitFor(cond: () => boolean, ms: number, step = 50): Promise<boolean> {
     const t0 = performance.now();
     while (performance.now() - t0 < ms) {
-      if (this.error) throw new Error(this.error);
-      if (cond()) return true;
+      if (this.error) {
+        throw new Error(this.error);
+      }
+      if (cond()) {
+        return true;
+      }
       await new Promise((r) => setTimeout(r, step));
     }
-    if (this.error) throw new Error(this.error);
+    if (this.error) {
+      throw new Error(this.error);
+    }
     return false;
   }
 
   /**
    * Carrega o vídeo e deixa ele pronto para tocar na hora, parado em startSeconds.
-   * @param {(p:number) => void} [onProgress] progresso do pré-carregamento (0–1)
+   * @param onProgress progresso do pré-carregamento (0–1)
    */
-  async prepare(videoId, startSeconds, volume, onProgress) {
+  async prepare(
+    videoId: string,
+    startSeconds: number,
+    volume: number,
+    onProgress?: (p: number) => void,
+  ): Promise<void> {
     this.error = null;
     this.show();
     const YT = await loadApi();
-    if (!this.player) {
-      await new Promise((resolve) => {
-        this.player = new YT.Player(this.wrap.querySelector('.yt-target'), {
+    let player = this.player;
+    if (!player) {
+      const target = this.wrap.querySelector<HTMLElement>('.yt-target');
+      if (!target) {
+        throw new Error('Elemento .yt-target não encontrado');
+      }
+      player = await new Promise<YT.Player>((resolve) => {
+        const p: YT.Player = new YT.Player(target, {
           width: '100%',
           height: '100%',
           playerVars: {
@@ -117,22 +106,25 @@ export class VideoPlayer {
             iv_load_policy: 3, fs: 0,
           },
           events: {
-            onReady: () => { this.ready = true; resolve(); },
+            onReady: () => { this.ready = true; resolve(p); },
             onError: (e) => {
-              this.error = e.data === 101 || e.data === 150
+              // 101 e 150: o dono do vídeo bloqueou a exibição incorporada
+              const code: number = e.data;
+              this.error = code === 101 || code === 150
                 ? 'O dono desse vídeo não permite que ele seja exibido em outros sites.'
                 : 'Não foi possível tocar esse vídeo do YouTube.';
             },
           },
         });
+        this.player = p;
       });
     }
     this.videoId = videoId;
     this.setVolume(volume);
-    this.player.cueVideoById({ videoId, startSeconds: Math.max(0, startSeconds) });
+    player.cueVideoById({ videoId, startSeconds: Math.max(0, startSeconds) });
     // espera ESTE vídeo ficar pronto (o player vazio também diz "cued")
-    await this._waitFor(() => this.state === YT_STATE.CUED && this.loadedId() === videoId, 10000);
-    await this._preload(Math.max(0, startSeconds), volume, onProgress);
+    await this._waitFor(() => this.state === YouTubeState.Cued && this.loadedId() === videoId, 10000);
+    await this._preload(player, Math.max(0, startSeconds), volume, onProgress);
     this.anchor = Math.max(0, startSeconds);
     this.stamp = performance.now() / 1000;
     this.prevRaw = -1;
@@ -144,8 +136,12 @@ export class VideoPlayer {
    * play da partida começa na hora, sem o jogo ficar parado esperando dados.
    * (Play mudo é sempre permitido pelos navegadores, mesmo sem clique.)
    */
-  async _preload(from, volume, onProgress) {
-    const p = this.player;
+  private async _preload(
+    p: YT.Player,
+    from: number,
+    volume: number,
+    onProgress?: (p: number) => void,
+  ): Promise<void> {
     this.wrap.classList.add('preloading');
     try {
       p.mute();
@@ -162,7 +158,7 @@ export class VideoPlayer {
         return !dur || loaded >= target - 0.25;
       }, 8000);
       // 3) pausa e volta ao ponto inicial (dentro do que já está no buffer)
-      await this._rewind(from);
+      await this._rewind(p, from);
       // 4) mede quanto o play leva para reagir com o buffer cheio; o relógio
       //    usa isso para pedir o play da partida com antecedência
       const t1 = performance.now();
@@ -170,7 +166,7 @@ export class VideoPlayer {
       if (await this._waitFor(() => this.isPlaying, 3000, 10)) {
         this.playLatency = Math.min(1.5, this.startDelay((performance.now() - t1) / 1000, from));
       }
-      await this._rewind(from);
+      await this._rewind(p, from);
       onProgress?.(1);
     } finally {
       p.unMute();
@@ -179,40 +175,56 @@ export class VideoPlayer {
     }
   }
 
-  async _rewind(from) {
-    this.player.pauseVideo();
-    this.player.seekTo(from, true);
+  private async _rewind(p: YT.Player, from: number): Promise<void> {
+    p.pauseVideo();
+    p.seekTo(from, true);
     await this._waitFor(
-      () => !this.isPlaying && !this.isBuffering && Math.abs(this.player.getCurrentTime() - from) < 0.3,
+      () => !this.isPlaying && !this.isBuffering && Math.abs(p.getCurrentTime() - from) < 0.3,
       4000,
     );
   }
 
   /** ID do vídeo carregado no player (pela URL que o próprio player informa). */
-  loadedId() {
+  loadedId(): string | null {
     const url = this.player?.getVideoUrl?.() || '';
     return parseYouTubeId(url);
   }
 
-  setVolume(v) {
-    if (!this.ready) return;
+  setVolume(v: number): void {
+    if (!this.ready || !this.player) {
+      return;
+    }
     this.player.unMute();
     this.player.setVolume(Math.round(v));
   }
 
-  get state() {
-    return this.ready ? this.player.getPlayerState?.() ?? YT_STATE.UNSTARTED : YT_STATE.UNSTARTED;
+  get state(): YouTubeState {
+    if (!this.ready) {
+      return YouTubeState.Unstarted;
+    }
+    // YT.PlayerState (dos tipos do YouTube) tem os mesmos valores numéricos
+    return (this.player?.getPlayerState?.() as number | undefined) ?? YouTubeState.Unstarted;
   }
 
-  get isPlaying() { return this.state === YT_STATE.PLAYING; }
-  get isBuffering() { return this.state === YT_STATE.BUFFERING; }
-  get ended() { return this.state === YT_STATE.ENDED; }
+  get isPlaying(): boolean { return this.state === YouTubeState.Playing; }
+  get isBuffering(): boolean { return this.state === YouTubeState.Buffering; }
+  get ended(): boolean { return this.state === YouTubeState.Ended; }
 
-  play() { if (this.ready) this.player.playVideo(); }
-  pause() { if (this.ready) this.player.pauseVideo(); }
+  play(): void {
+    if (this.ready) {
+      this.player?.playVideo();
+    }
+  }
+  pause(): void {
+    if (this.ready) {
+      this.player?.pauseVideo();
+    }
+  }
 
-  stop() {
-    if (this.ready) this.player.pauseVideo();
+  stop(): void {
+    if (this.ready) {
+      this.player?.pauseVideo();
+    }
     this.setClickable(false);
     this.hide();
   }
@@ -222,9 +234,11 @@ export class VideoPlayer {
    * saltos; entre eles o relógio avança sozinho e é corrigido aos poucos.
    * Fica parado enquanto o vídeo não está tocando (pausa, carregamento).
    */
-  time() {
+  time(): number {
     const now = performance.now() / 1000;
-    if (!this.ready) return this.anchor;
+    if (!this.ready || !this.player) {
+      return this.anchor;
+    }
     const raw = this.player.getCurrentTime();
     if (!this.isPlaying) {
       this.anchor = raw;
@@ -246,11 +260,11 @@ export class VideoPlayer {
   }
 
   /** Posiciona a moldura do vídeo (coordenadas CSS da tela). */
-  place(rect) {
+  place(rect: Rect): void {
     const s = this.wrap.style;
     s.left = rect.x + 'px';
     s.top = rect.y + 'px';
-    s.width = rect.w + 'px';
-    s.height = rect.h + 'px';
+    s.width = rect.width + 'px';
+    s.height = rect.height + 'px';
   }
 }

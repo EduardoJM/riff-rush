@@ -11,6 +11,8 @@ dele.
 npm install
 npm run dev       # abre em http://localhost:5173
 npm run build     # gera a versão estática em dist/
+npm run typecheck # checa os tipos (TypeScript)
+npm run lint      # ESLint (npm run lint:fix corrige o que der automaticamente)
 ```
 
 Precisa de internet (para o YouTube).
@@ -26,7 +28,7 @@ Na primeira vez, ative o Pages no repositório: *Settings → Pages → Build an
 Source: GitHub Actions*.
 
 O workflow passa o caminho do site (`/<repositório>/`) para o Vite em `BASE_PATH`
-(ver [`vite.config.js`](vite.config.js)); localmente o jogo continua na raiz.
+(ver [`vite.config.ts`](vite.config.ts)); localmente o jogo continua na raiz.
 
 ## Músicas
 
@@ -86,17 +88,6 @@ ocupa a tela toda.
 Uma entrada com problema (campo faltando, link inválido, chart que não existe ou não abre) aparece
 na lista em vermelho, com o motivo, e não impede as outras de funcionar. O `songs.json` é lido a cada
 vez que a página abre, então basta recarregar depois de editar.
-
-### Adicionar uma música pelo terminal
-
-```bash
-npm run add-song -- "~/Downloads/Banda - Música (Charter)" --youtube "https://youtu.be/XXXXXXXXXXX" --inicio 12.5
-```
-
-O script copia o `notes.mid` ou `notes.chart` (se a pasta tiver os dois, o `.mid`, como no Clone Hero) e o `song.ini` da pasta para `public/charts/<banda-musica>/`, confere se
-o chart abre, e adiciona a música no `songs.json` (ou atualiza, se ela já estiver lá). Nome, banda e
-ano vêm do `song.ini`/chart; para trocar, use `--nome`, `--banda` e `--ano`. Rodar de novo com outro
-`--inicio` só atualiza o ajuste.
 
 Durante a partida: o vídeo carrega, começa 3 s antes da música (para a contagem) e o jogo segue
 o tempo dele. No carregamento o vídeo é **pré-carregado**: toca mudo e invisível até ter ~8 s no
@@ -179,26 +170,33 @@ sistema). Para acertar notas adiantadas ou atrasadas, ajuste o `inicioNoVideo` d
 
 ```
 src/
-  main.js            UI, telas, loop principal
-  game.js            regras: julgamento, combo, notas longas, energia
-  clock.js           relógio da partida guiado pelo vídeo (carregar, contagem, buffering, pausa)
-  video.js           player do YouTube e tempo suavizado do vídeo
-  stage.js           visual em Canvas 2D: pista em perspectiva, notas, efeitos, cenário
-  input.js           teclado e botões de toque
-  config.js          dificuldades, cores, teclas, pontuação
+  main.ts            UI, telas, loop principal
+  game.ts            regras: julgamento, combo, notas longas, energia
+  clock.ts           relógio da partida guiado pelo vídeo (carregar, contagem, buffering, pausa)
+  video.ts           player do YouTube e tempo suavizado do vídeo
+  stage.ts           visual em Canvas 2D: pista em perspectiva, notas, efeitos, cenário
+  input.ts           teclado e botões de toque
+  config.ts          dificuldades, cores, teclas, pontuação
+  utils/
+    colors.ts        tipo Rgb, hexToRgb e rgba
+    math/
+      point.ts       tipo Point ([x, y] na tela)
+      rect.ts        tipo Rect (retângulo em coordenadas da tela)
+  integrations/
+    youtube.ts       API de iframe do YouTube: carregamento, links, estados do player
   audio/
-    engine.js        Web Audio só para o som de erro
+    engine.ts        efeitos sonoros (Web Audio): baquetas, aplausos, raio, energia, erro
   chart/
-    parseChart.js    parser do .chart, mapa de andamentos, song.ini
-    parseMid.js      parser do notes.mid (mesmo formato de saída do parseChart)
-    chartSong.js     notas e batidas por dificuldade
-    library.js       lê o songs.json e baixa o chart de cada música
+    parseChart.ts    parser do .chart, mapa de andamentos, song.ini
+    parseMid.ts      parser do notes.mid (mesmo formato de saída do parseChart)
+    chartSong.ts     notas e batidas por dificuldade
+    library.ts       lê o songs.json e baixa o chart de cada música
 public/
   songs.json         lista de músicas
   charts/            charts das músicas
 .github/workflows/
   deploy.yml         build e deploy no GitHub Pages
-vite.config.js       caminho base do site (BASE_PATH)
-scripts/
-  add-song.mjs       npm run add-song: copia um chart e cadastra no songs.json
+vite.config.ts       caminho base do site (BASE_PATH)
+eslint.config.js     regras do ESLint
+tsconfig.json        TypeScript do jogo (src/); tsconfig.node.json para o vite.config.ts
 ```

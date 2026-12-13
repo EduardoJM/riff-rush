@@ -3,22 +3,53 @@
 // volume dos aplausos no primeiro marco (relativo aos demais efeitos)
 const APPLAUSE_VOLUME = 1.2;
 
-export class AudioEngine {
-  constructor() {
-    this.ctx = null;
+declare global {
+  interface Window {
+    /** Safari antigo */
+    webkitAudioContext?: typeof AudioContext;
   }
+}
 
-  ensure() {
+/** Aplausos tocando agora (para poder cortar). */
+interface ApplausePlayback {
+  src: AudioBufferSourceNode;
+  g: GainNode;
+}
+
+/** Nós do efeito de energia ativo. */
+interface EnergyFx {
+  out: GainNode;
+  sources: AudioScheduledSourceNode[];
+}
+
+export class AudioEngine {
+  /** criado no primeiro ensure() (o navegador exige um gesto do usuário) */
+  ctx: AudioContext | null = null;
+  /** volume geral dos efeitos; existe sempre que ctx existe */
+  private sfx: GainNode | null = null;
+  private _noise: AudioBuffer | null = null;
+  private _longNoise: AudioBuffer | null = null;
+  private _crackle: AudioBuffer | null = null;
+  /** null se o arquivo não carregou */
+  private _applauseBuf: Promise<AudioBuffer | null> | null = null;
+  private _applauseNow: ApplausePlayback | null = null;
+  private _energyFx: EnergyFx | null = null;
+
+  ensure(): AudioContext {
     if (!this.ctx) {
       const Ctx = window.AudioContext || window.webkitAudioContext;
-      this.ctx = new Ctx({ latencyHint: 'interactive' });
-      this.sfx = this.ctx.createGain();
-      this.sfx.gain.value = 0.25;
-      this.sfx.connect(this.ctx.destination);
+      const ctx = new Ctx({ latencyHint: 'interactive' });
+      const sfx = ctx.createGain();
+      sfx.gain.value = 0.25;
+      sfx.connect(ctx.destination);
+      this.ctx = ctx;
+      this.sfx = sfx;
       // carrega os aplausos já agora, para estarem prontos no primeiro marco
-      this._loadApplause();
+      this._loadApplause(ctx);
     }
-    if (this.ctx.state === 'suspended') this.ctx.resume();
+    if (this.ctx.state === 'suspended') {
+      void this.ctx.resume();
+    }
     return this.ctx;
   }
 
@@ -26,20 +57,24 @@ export class AudioEngine {
    * Baquetas batendo uma na outra (contagem 3, 2, 1).
    * Estalo de ruído filtrado + ressonância curta da madeira.
    */
-  playSticks() {
-    const ctx = this.ctx;
-    if (!ctx) return;
+  playSticks(): void {
+    const { ctx, sfx } = this;
+    if (!ctx || !sfx) {
+      return;
+    }
     const t = ctx.currentTime;
     const out = ctx.createGain();
     out.gain.value = 1.6;
-    out.connect(this.sfx);
+    out.connect(sfx);
 
     // estalo: rajada curta de ruído em banda alta
     if (!this._noise) {
       const len = Math.floor(ctx.sampleRate * 0.05);
       this._noise = ctx.createBuffer(1, len, ctx.sampleRate);
       const d = this._noise.getChannelData(0);
-      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      for (let i = 0; i < len; i++) {
+        d[i] = Math.random() * 2 - 1;
+      }
     }
     const n = ctx.createBufferSource();
     n.buffer = this._noise;
@@ -70,12 +105,12 @@ export class AudioEngine {
   }
 
   /** Carrega public/effects/applause.mp3 (uma vez). */
-  _loadApplause() {
+  private _loadApplause(ctx: AudioContext): void {
     const base = import.meta.env?.BASE_URL ?? '/';
     this._applauseBuf = fetch(base + 'effects/applause.mp3')
       .then((r) => r.arrayBuffer())
-      .then((data) => this.ctx.decodeAudioData(data))
-      .catch((e) => {
+      .then((data) => ctx.decodeAudioData(data))
+      .catch((e: unknown) => {
         console.warn('não foi possível carregar os aplausos', e);
         return null;
       });
@@ -86,11 +121,15 @@ export class AudioEngine {
    * mais altos e mais longos a cada marco. Resolve com a duração tocada
    * (0 se o arquivo não carregou).
    */
-  async playApplause(level = 0) {
-    const ctx = this.ctx;
-    if (!ctx || !this._applauseBuf) return 0;
+  async playApplause(level = 0): Promise<number> {
+    const { ctx, sfx } = this;
+    if (!ctx || !sfx || !this._applauseBuf) {
+      return 0;
+    }
     const buf = await this._applauseBuf;
-    if (!buf) return 0;
+    if (!buf) {
+      return 0;
+    }
     const lv = Math.min(level, 4);
     const t = ctx.currentTime;
     const vol = APPLAUSE_VOLUME * (1 + lv * 0.25);           // mais alto a cada marco
@@ -103,18 +142,24 @@ export class AudioEngine {
     g.gain.linearRampToValueAtTime(vol, t + 0.08);
     g.gain.setValueAtTime(vol, t + len - fade);
     g.gain.linearRampToValueAtTime(0, t + len);
-    src.connect(g).connect(this.sfx);
+    src.connect(g).connect(sfx);
     src.start(t);
     src.stop(t + len + 0.05);
     this._applauseNow = { src, g };
-    src.onended = () => { if (this._applauseNow?.src === src) this._applauseNow = null; };
+    src.onended = () => {
+      if (this._applauseNow?.src === src) {
+        this._applauseNow = null;
+      }
+    };
     return len;
   }
 
   /** Corta os aplausos que estiverem tocando (com um fade curto). */
-  stopApplause() {
+  stopApplause(): void {
     const a = this._applauseNow;
-    if (!a) return;
+    if (!a || !this.ctx) {
+      return;
+    }
     const t = this.ctx.currentTime;
     a.g.gain.cancelScheduledValues(t);
     a.g.gain.setValueAtTime(a.g.gain.value, t);
@@ -124,13 +169,14 @@ export class AudioEngine {
   }
 
   /** Buffer de ruído branco reaproveitado pelos efeitos (1,5 s). */
-  _whiteNoise() {
-    const ctx = this.ctx;
+  private _whiteNoise(ctx: AudioContext): AudioBuffer {
     if (!this._longNoise) {
       const len = Math.floor(ctx.sampleRate * 1.5);
       this._longNoise = ctx.createBuffer(1, len, ctx.sampleRate);
       const d = this._longNoise.getChannelData(0);
-      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      for (let i = 0; i < len; i++) {
+        d[i] = Math.random() * 2 - 1;
+      }
     }
     return this._longNoise;
   }
@@ -139,14 +185,16 @@ export class AudioEngine {
    * Raio: estalo elétrico seco (ruído agudo picotado) seguido de um
    * estrondo grave curto. Curto o bastante para não brigar com a música.
    */
-  playThunder() {
-    const ctx = this.ctx;
-    if (!ctx) return;
+  playThunder(): void {
+    const { ctx, sfx } = this;
+    if (!ctx || !sfx) {
+      return;
+    }
     const t = ctx.currentTime;
-    const noise = this._whiteNoise();
+    const noise = this._whiteNoise(ctx);
     const out = ctx.createGain();
     out.gain.value = 1.4;
-    out.connect(this.sfx);
+    out.connect(sfx);
 
     // estalo: 3–5 rajadas agudas bem curtas, como o raio tremulando
     const hp = ctx.createBiquadFilter();
@@ -197,7 +245,7 @@ export class AudioEngine {
   }
 
   /** Curva de saturação suave (tanh) para o WaveShaper. */
-  _softClip(k) {
+  private _softClip(k: number): Float32Array<ArrayBuffer> {
     const n = 1024, c = new Float32Array(n);
     for (let i = 0; i < n; i++) {
       const x = (i / (n - 1)) * 2 - 1;
@@ -207,8 +255,7 @@ export class AudioEngine {
   }
 
   /** Buffer de estalos esparsos (amplificador "fritando"), em loop. */
-  _crackleBuffer() {
-    const ctx = this.ctx;
+  private _crackleBuffer(ctx: AudioContext): AudioBuffer {
     if (!this._crackle) {
       const len = Math.floor(ctx.sampleRate * 2);
       this._crackle = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -217,7 +264,9 @@ export class AudioEngine {
         if (Math.random() < 0.0006) {
           const amp = (0.3 + Math.random() * 0.7) * (Math.random() < 0.5 ? -1 : 1);
           const w = 20 + Math.floor(Math.random() * 60);
-          for (let j = 0; j < w && i + j < len; j++) d[i + j] += amp * Math.exp(-j / (w * 0.25)) * (Math.random() * 2 - 1);
+          for (let j = 0; j < w && i + j < len; j++) {
+            d[i + j] += amp * Math.exp(-j / (w * 0.25)) * (Math.random() * 2 - 1);
+          }
         }
       }
     }
@@ -229,25 +278,30 @@ export class AudioEngine {
    * saturado + chiado de fuzz + estalos. Não tem nota definida, para não
    * desafinar com a música. Chamar a cada quadro é seguro (só age na troca).
    */
-  setEnergyFx(on) {
-    const ctx = this.ctx;
-    if (!ctx || on === !!this._energyFx) return;
+  setEnergyFx(on: boolean): void {
+    const { ctx, sfx } = this;
+    const fx = this._energyFx;
+    if (!ctx || !sfx || on === !!fx) {
+      return;
+    }
     const t = ctx.currentTime;
 
-    if (!on) {
-      const fx = this._energyFx;
+    if (fx) {
+      // desligando
       this._energyFx = null;
       fx.out.gain.cancelScheduledValues(t);
       fx.out.gain.setValueAtTime(fx.out.gain.value, t);
       fx.out.gain.linearRampToValueAtTime(0, t + 0.4);
-      for (const src of fx.sources) src.stop(t + 0.45);
+      for (const src of fx.sources) {
+        src.stop(t + 0.45);
+      }
       return;
     }
 
     const out = ctx.createGain();
     out.gain.setValueAtTime(0, t);
     out.gain.linearRampToValueAtTime(0.3, t + 0.25);
-    out.connect(this.sfx);
+    out.connect(sfx);
 
     const shaper = ctx.createWaveShaper();
     shaper.curve = this._softClip(5);
@@ -268,7 +322,7 @@ export class AudioEngine {
 
     // chiado de fuzz: ruído em banda média, com o filtro "respirando" devagar
     const fuzz = ctx.createBufferSource();
-    fuzz.buffer = this._whiteNoise();
+    fuzz.buffer = this._whiteNoise(ctx);
     fuzz.loop = true;
     const bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';
@@ -285,21 +339,25 @@ export class AudioEngine {
 
     // estalos esparsos, também passando pela saturação
     const crk = ctx.createBufferSource();
-    crk.buffer = this._crackleBuffer();
+    crk.buffer = this._crackleBuffer(ctx);
     crk.loop = true;
     const crkG = ctx.createGain();
     crkG.gain.value = 0.7;
     crk.connect(crkG).connect(shaper);
 
     const sources = [hum, fuzz, lfo, crk];
-    for (const src of sources) src.start(t);
+    for (const src of sources) {
+      src.start(t);
+    }
     this._energyFx = { out, sources };
   }
 
   /** Som de "erro" quando o jogador aperta a pista errada. */
-  playMiss() {
-    const ctx = this.ctx;
-    if (!ctx) return;
+  playMiss(): void {
+    const { ctx, sfx } = this;
+    if (!ctx || !sfx) {
+      return;
+    }
     const t = ctx.currentTime;
     const o = ctx.createOscillator();
     const f = ctx.createBiquadFilter();
@@ -311,7 +369,7 @@ export class AudioEngine {
     f.frequency.value = 900;
     g.gain.setValueAtTime(0.6, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
-    o.connect(f).connect(g).connect(this.sfx);
+    o.connect(f).connect(g).connect(sfx);
     o.start(t);
     o.stop(t + 0.2);
   }

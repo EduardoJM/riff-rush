@@ -1,6 +1,70 @@
 // Toda a parte visual em Canvas 2D: pista em perspectiva (projeção feita à
 // mão), notas, botões, partículas e cenário retrô.
-import { LANE_CSS } from './config.js';
+import { LANE_COLORS } from './config.ts';
+import type { Point } from './utils/math/point.ts';
+import type { Rect } from './utils/math/rect.ts';
+import { hexToRgb, rgba, type Rgb } from './utils/colors.ts';
+import { NoteState, type GameNote } from './game.ts';
+import type { Beat } from './chart/parseChart.ts';
+
+/** O que o Stage lê de cada nota para desenhar. */
+export type StageNote = Pick<GameNote, 'time' | 'end' | 'dur' | 'lane' | 'state' | 'holding' | 'releaseTime' | 'energy'>;
+
+/** Dados de um frame. */
+export interface StageView {
+  /** tempo da música (s) */
+  t: number;
+  speed: number;
+  notes: StageNote[];
+  beats: Beat[];
+  mult: number;
+  energyActive: boolean;
+}
+
+interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  max: number;
+  rgb: Rgb;
+  size: number;
+}
+
+interface BoltPath {
+  pts: Point[];
+  /** espessura relativa */
+  w: number;
+}
+
+interface Bolt {
+  /** início (céu) e fim (pista) do raio, em px */
+  sx: number;
+  sy: number;
+  ex: number;
+  ey: number;
+  life: number;
+  max: number;
+  /** tempo até redesenhar o caminho */
+  regen: number;
+  paths: BoltPath[] | null;
+}
+
+interface Star {
+  x: number;
+  y: number;
+  r: number;
+  /** fase do brilho */
+  tw: number;
+}
+
+/** Ponto projetado na tela, com a escala da perspectiva. */
+interface Projected {
+  x: number;
+  y: number;
+  s: number;
+}
 
 const LANE_W = 1.15;   // largura de uma pista em unidades do mundo
 const HW_LEN = 72;     // comprimento da pista
@@ -11,27 +75,20 @@ const FOG_NEAR = 28;
 const FOG_FAR = 66;
 const BG = '#07020f';
 const ENERGY = '#52f3ff';
-const MULT_CSS = ['#b9a8ff', '#b9a8ff', '#ffa31a', '#3dff7a', '#d04dff'];
+const MULT_CSS: readonly string[] = ['#b9a8ff', '#b9a8ff', '#ffa31a', '#3dff7a', '#d04dff'];
 
-const clamp01 = (v) => Math.min(1, Math.max(0, v));
+const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 
-function hexToRgb(hex) {
-  const n = parseInt(hex.slice(1), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-const rgba = (rgb, a = 1, mul = 1) =>
-  `rgba(${Math.min(255, rgb[0] * mul) | 0},${Math.min(255, rgb[1] * mul) | 0},${Math.min(255, rgb[2] * mul) | 0},${a})`;
-
-const LANE_RGB = LANE_CSS.map(hexToRgb);
+const LANE_RGB = LANE_COLORS.map(hexToRgb);
 const ENERGY_RGB = hexToRgb(ENERGY);
 const MULT_RGB = MULT_CSS.map(hexToRgb);
 
 /** Caminho em zigue-zague de (x0,y0) a (x1,y1), preso nas duas pontas. */
-function zigzag(x0, y0, x1, y1, rough) {
+function zigzag(x0: number, y0: number, x1: number, y1: number, rough: number): Point[] {
   const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1;
   const nx = -dy / len, ny = dx / len;
   const n = Math.max(5, Math.round(len / 22));
-  const pts = [[x0, y0]];
+  const pts: Point[] = [[x0, y0]];
   let off = 0;
   for (let i = 1; i < n; i++) {
     const k = i / n;
@@ -44,9 +101,9 @@ function zigzag(x0, y0, x1, y1, rough) {
 }
 
 /** Um raio: tronco principal + algumas ramificações mais finas. */
-function boltPaths(x0, y0, x1, y1) {
+function boltPaths(x0: number, y0: number, x1: number, y1: number): BoltPath[] {
   const main = zigzag(x0, y0, x1, y1, 1);
-  const paths = [{ pts: main, w: 1 }];
+  const paths: BoltPath[] = [{ pts: main, w: 1 }];
   const len = Math.hypot(x1 - x0, y1 - y0);
   const branches = 2 + (Math.random() * 3 | 0);
   for (let b = 0; b < branches; b++) {
@@ -60,20 +117,59 @@ function boltPaths(x0, y0, x1, y1) {
   return paths;
 }
 
-function lowerBound(arr, t) {
+function lowerBound(arr: readonly { time: number }[], t: number): number {
   let lo = 0, hi = arr.length;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    if (arr[mid].time < t) lo = mid + 1;
-    else hi = mid;
+    if (arr[mid].time < t) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
   }
   return lo;
 }
 
 export class Stage {
-  constructor(canvas) {
+  readonly canvas: HTMLCanvasElement;
+  readonly ctx: CanvasRenderingContext2D;
+  /** tempo de animação acumulado (s) */
+  time: number;
+  shake: number;
+  lanes: number;
+  pressed: boolean[];
+  flash: number[];
+  particles: Particle[];
+  sparkTimers: number[];
+  railRgb: Rgb;
+  energyMix: number;
+  bolts: Bolt[];
+  boltFlash: number;
+  videoMode: boolean;
+  stars: Star[];
+  /** chamado sempre que o layout muda (resize, modo vídeo) */
+  onLayout?: () => void;
+
+  // layout, calculado em resize()
+  dpr = 1;
+  W = 0;
+  H = 0;
+  /** centro horizontal da tela */
+  cx = 0;
+  /** linha de acerto (y) */
+  sy = 0;
+  /** horizonte (y) */
+  hy = 0;
+  /** pixels por unidade do mundo na linha de acerto */
+  P = 0;
+
+  constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Canvas 2D não disponível');
+    }
+    this.ctx = ctx;
     this.time = 0;
     this.shake = 0;
     this.lanes = 5;
@@ -94,7 +190,7 @@ export class Stage {
     this.build(5);
   }
 
-  resize() {
+  resize(): void {
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.W = window.innerWidth;
     this.H = window.innerHeight;
@@ -107,31 +203,39 @@ export class Stage {
     const fit = Math.min(this.W * 0.94, this.H * 1.1) / (5 * LANE_W + 0.3);
     this.P = Math.min(fit, 140);
     // em telas em pé o horizonte sobe para dar mais pista visível
-    if (this.W < this.H) this.hy = this.H * 0.22;
+    if (this.W < this.H) {
+      this.hy = this.H * 0.22;
+    }
     // com vídeo, o horizonte desce para abrir espaço no céu
-    if (this.videoMode) this.hy = this.H * (this.W < this.H ? 0.36 : 0.42);
+    if (this.videoMode) {
+      this.hy = this.H * (this.W < this.H ? 0.36 : 0.42);
+    }
     this.onLayout?.();
   }
 
-  setVideoMode(on) {
-    if (this.videoMode === on) return;
+  setVideoMode(on: boolean): void {
+    if (this.videoMode === on) {
+      return;
+    }
     this.videoMode = on;
     this.resize();
   }
 
   /** Área do vídeo: acima do horizonte, centralizada, 16:9, sem cobrir o HUD. */
-  videoRect() {
+  videoRect(): Rect {
     const narrow = this.W < 700;
     const top = narrow ? 118 : 62;
     const bottom = this.hy - 10;
     let h = Math.max(60, bottom - top);
     let w = h * 16 / 9;
     const maxW = narrow ? this.W - 24 : this.W - 360;
-    if (w > maxW) { w = maxW; h = w * 9 / 16; }
-    return { x: this.cx - w / 2, y: bottom - h, w, h };
+    if (w > maxW) {
+      w = maxW; h = w * 9 / 16;
+    }
+    return { x: this.cx - w / 2, y: bottom - h, width: w, height: h };
   }
 
-  _drawVideoGlow() {
+  private _drawVideoGlow(): void {
     const g = this.ctx;
     const r = this.videoRect();
     const e = this.energyMix;
@@ -140,38 +244,38 @@ export class Stage {
     g.globalCompositeOperation = 'lighter';
     for (const [pad, a] of [[26, 0.06], [14, 0.1], [6, 0.18]]) {
       g.fillStyle = rgba(col, a);
-      g.fillRect(r.x - pad, r.y - pad, r.w + pad * 2, r.h + pad * 2);
+      g.fillRect(r.x - pad, r.y - pad, r.width + pad * 2, r.height + pad * 2);
     }
     g.restore();
   }
 
-  build(lanes) {
+  build(lanes: number): void {
     this.lanes = lanes;
-    this.pressed = new Array(lanes).fill(false);
-    this.flash = new Array(lanes).fill(0);
+    this.pressed = new Array<boolean>(lanes).fill(false);
+    this.flash = new Array<number>(lanes).fill(0);
     this.particles = [];
     this.bolts = [];
     this.boltFlash = 0;
   }
 
-  resetNotes() {}
+  resetNotes(): void {}
 
-  laneX(i) {
+  laneX(i: number): number {
     return (i - (this.lanes - 1) / 2) * LANE_W;
   }
 
   /** mundo (x lateral, d profundidade à frente da linha, h altura) -> tela */
-  proj(x, d, h = 0) {
+  proj(x: number, d: number, h = 0): Projected {
     const s = CAM / (CAM + d);
     return { x: this.cx + x * this.P * s, y: this.hy + (this.sy - this.hy) * s - h * this.P * s, s };
   }
 
-  fog(d) {
+  fog(d: number): number {
     return clamp01((FOG_FAR - d) / (FOG_FAR - FOG_NEAR));
   }
 
   /** trapézio no chão entre x0..x1 e profundidades d0 (perto) .. d1 (longe) */
-  quad(x0, x1, d0, d1, h = 0) {
+  quad(x0: number, x1: number, d0: number, d1: number, h = 0): void {
     const a = this.proj(x0, d0, h), b = this.proj(x1, d0, h);
     const c = this.proj(x1, d1, h), e = this.proj(x0, d1, h);
     const g = this.ctx;
@@ -183,13 +287,15 @@ export class Stage {
     g.closePath();
   }
 
-  setPressed(lane, on) {
-    if (lane < this.pressed.length) this.pressed[lane] = on;
+  setPressed(lane: number, on: boolean): void {
+    if (lane < this.pressed.length) {
+      this.pressed[lane] = on;
+    }
   }
 
   // ---------------------------------------------------------------- efeitos
 
-  _burst(lane, rgb, count, speed, life, size) {
+  private _burst(lane: number, rgb: Rgb, count: number, speed: number, life: number, size: number): void {
     const p = this.proj(this.laneX(lane), 0, 0.2);
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -203,29 +309,35 @@ export class Stage {
     }
   }
 
-  hitEffect(lane, perfect, energy) {
-    if (lane >= this.flash.length) return;
+  hitEffect(lane: number, perfect: boolean, energy: boolean): void {
+    if (lane >= this.flash.length) {
+      return;
+    }
     this.flash[lane] = 1;
     this._burst(lane, energy ? ENERGY_RGB : LANE_RGB[lane], perfect ? 26 : 16, perfect ? 1.4 : 1, 0.55, 0.06);
   }
 
-  sustainSpark(lane, dt) {
+  sustainSpark(lane: number, dt: number): void {
     this.sparkTimers[lane] -= dt;
-    if (this.sparkTimers[lane] > 0) return;
+    if (this.sparkTimers[lane] > 0) {
+      return;
+    }
     this.sparkTimers[lane] = 0.07;
     this.flash[lane] = Math.max(this.flash[lane], 0.6);
     this._burst(lane, LANE_RGB[lane], 5, 0.6, 0.35, 0.045);
   }
 
-  missEffect() {
+  missEffect(): void {
     this.shake = Math.max(this.shake, 0.06);
   }
 
   /** Raios caindo do céu nos trilhos da pista (energia ganha). */
-  lightning() {
+  lightning(): void {
     const half = (this.lanes * LANE_W + 0.3) / 2;
     const targets = [this.proj(-half, 0), this.proj(half, 0)];
-    if (Math.random() < 0.5) targets.push(this.proj((Math.random() - 0.5) * half, 0));
+    if (Math.random() < 0.5) {
+      targets.push(this.proj((Math.random() - 0.5) * half, 0));
+    }
     for (const p of targets) {
       const sx = p.x + (Math.random() - 0.5) * this.W * 0.35;
       const sy = -20 - Math.random() * 40;
@@ -238,7 +350,7 @@ export class Stage {
     this.shake = Math.max(this.shake, 0.12);
   }
 
-  _sparksAt(x, y, rgb, count, speed, life, size) {
+  private _sparksAt(x: number, y: number, rgb: Rgb, count: number, speed: number, life: number, size: number): void {
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const s = (0.4 + Math.random()) * speed * this.P;
@@ -251,14 +363,16 @@ export class Stage {
     }
   }
 
-  _drawLightning(dt) {
+  private _drawLightning(dt: number): void {
     const g = this.ctx;
     if (this.boltFlash > 0) {
       g.fillStyle = rgba(ENERGY_RGB, 0.16 * this.boltFlash * this.boltFlash);
       g.fillRect(-20, -20, this.W + 40, this.H + 40);
       this.boltFlash = Math.max(0, this.boltFlash - dt * 5);
     }
-    if (!this.bolts.length) return;
+    if (!this.bolts.length) {
+      return;
+    }
     g.save();
     g.globalCompositeOperation = 'lighter';
     g.lineCap = 'round';
@@ -266,7 +380,9 @@ export class Stage {
     let w = 0;
     for (const b of this.bolts) {
       b.life -= dt;
-      if (b.life <= 0) continue;
+      if (b.life <= 0) {
+        continue;
+      }
       // redesenha o caminho de tempos em tempos: o raio "tremula"
       b.regen -= dt;
       if (b.regen <= 0 || !b.paths) {
@@ -279,8 +395,11 @@ export class Stage {
       for (const { pts, w: pw } of b.paths) {
         g.beginPath();
         g.moveTo(pts[0][0], pts[0][1]);
-        for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
-        for (const [lw, col, al] of [[6, ENERGY_RGB, 0.1], [2.6, ENERGY_RGB, 0.35], [1, [255, 255, 255], 0.95]]) {
+        for (let i = 1; i < pts.length; i++) {
+          g.lineTo(pts[i][0], pts[i][1]);
+        }
+        const layers: [number, Rgb, number][] = [[6, ENERGY_RGB, 0.1], [2.6, ENERGY_RGB, 0.35], [1, [255, 255, 255], 0.95]];
+        for (const [lw, col, al] of layers) {
           g.strokeStyle = rgba(col, a * al);
           g.lineWidth = base * lw * pw;
           g.stroke();
@@ -292,14 +411,16 @@ export class Stage {
     g.restore();
   }
 
-  energyBurst() {
+  energyBurst(): void {
     this.shake = 0.25;
-    for (let i = 0; i < this.lanes; i++) this._burst(i, ENERGY_RGB, 26, 1.8, 0.8, 0.07);
+    for (let i = 0; i < this.lanes; i++) {
+      this._burst(i, ENERGY_RGB, 26, 1.8, 0.8, 0.07);
+    }
   }
 
   // ---------------------------------------------------------------- cenário
 
-  _drawSky() {
+  private _drawSky(): void {
     const { ctx: g, W, H, hy } = this;
     const sky = g.createLinearGradient(0, 0, 0, hy);
     sky.addColorStop(0, BG);
@@ -321,7 +442,7 @@ export class Stage {
     g.globalAlpha = 1;
   }
 
-  _drawSun() {
+  private _drawSun(): void {
     const { ctx: g, cx, hy } = this;
     const R = Math.min(this.H * 0.17, this.W * 0.22);
     const cy = hy - R * 0.25;
@@ -347,12 +468,14 @@ export class Stage {
     g.save();
     g.beginPath();
     const step = 1;
-    let bandStart = null;
+    let bandStart: number | null = null;
     for (let y = top; y <= hy + step; y += step) {
       const v = 1 - (y - top) / (2 * R);
       const ph = v * 16 - this.time * 0.35;
       const gap = y > hy || (v < 0.55 && ph - Math.floor(ph) < (0.55 - v) * 1.3);
-      if (!gap && bandStart === null) bandStart = y;
+      if (!gap && bandStart === null) {
+        bandStart = y;
+      }
       if (gap && bandStart !== null) {
         g.rect(cx - R, bandStart, 2 * R, y - bandStart);
         bandStart = null;
@@ -369,14 +492,16 @@ export class Stage {
     g.restore();
   }
 
-  _drawGrid(dist) {
+  private _drawGrid(dist: number): void {
     const g = this.ctx;
     g.save();
     g.lineWidth = 1;
     // linhas horizontais rolando
     const off = ((dist % 4) + 4) % 4;
     for (let d = -HW_NEAR - 4 + off; d < 160; d += 4) {
-      if (d < -HW_NEAR - 1) continue;
+      if (d < -HW_NEAR - 1) {
+        continue;
+      }
       const a = this.proj(0, d);
       g.strokeStyle = `rgba(255,46,136,${0.35 * this.fog(d * 0.6)})`;
       g.beginPath();
@@ -401,7 +526,7 @@ export class Stage {
     g.restore();
   }
 
-  _drawHighway(v, dist, pulse) {
+  private _drawHighway(v: StageView, dist: number, pulse: number): void {
     const g = this.ctx;
     const half = (this.lanes * LANE_W + 0.3) / 2;
     const dNear = -HW_NEAR, dFar = HW_LEN - HW_NEAR;
@@ -444,7 +569,9 @@ export class Stage {
     const ahead = dFar / v.speed;
     for (let i = lowerBound(beats, v.t - HW_NEAR / v.speed); i < beats.length; i++) {
       const bt = beats[i];
-      if (bt.time - v.t > ahead) break;
+      if (bt.time - v.t > ahead) {
+        break;
+      }
       const d = (bt.time - v.t) * v.speed;
       const p0 = this.proj(-half + 0.05, d), p1 = this.proj(half - 0.05, d);
       g.strokeStyle = bt.strong ? `rgba(159,143,224,${this.fog(d)})` : `rgba(79,63,127,${this.fog(d)})`;
@@ -457,7 +584,9 @@ export class Stage {
 
     // trilhos laterais (cor = multiplicador / energia)
     const target = v.energyActive ? ENERGY_RGB : MULT_RGB[Math.min(4, v.mult || 1)];
-    for (let k = 0; k < 3; k++) this.railRgb[k] += (target[k] - this.railRgb[k]) * 0.1;
+    for (let k = 0; k < 3; k++) {
+      this.railRgb[k] += (target[k] - this.railRgb[k]) * 0.1;
+    }
     // brilho em camadas translúcidas (bem mais barato que shadowBlur)
     for (const s of [-1, 1]) {
       const x = s * half;
@@ -482,7 +611,7 @@ export class Stage {
     g.fill();
   }
 
-  _drawTargets(pulse, dt) {
+  private _drawTargets(pulse: number, dt: number): void {
     const g = this.ctx;
     const half = (this.lanes * LANE_W + 0.3) / 2;
 
@@ -546,19 +675,27 @@ export class Stage {
     }
   }
 
-  _drawNotes(v) {
+  private _drawNotes(v: StageView): void {
     const notes = v.notes || [];
-    if (!notes.length) return;
+    if (!notes.length) {
+      return;
+    }
     const { t, speed } = v;
     const ahead = (HW_LEN - HW_NEAR - 4) / speed;
-    const visible = [];
+    const visible: StageNote[] = [];
     for (let i = lowerBound(notes, t - 3.5); i < notes.length; i++) {
       const n = notes[i];
-      if (n.time - t > ahead) break;
+      if (n.time - t > ahead) {
+        break;
+      }
       const sustain = n.dur > 0;
-      if (n.state === 1 && (!sustain || (!n.holding && n.releaseTime >= n.end - 1e-3))) continue;
+      if (n.state === NoteState.Hit && (!sustain || (!n.holding && n.releaseTime >= n.end - 1e-3))) {
+        continue;
+      }
       const farD = sustain ? (n.end - t) * speed : (n.time - t) * speed;
-      if (farD < -DESPAWN) continue;
+      if (farD < -DESPAWN) {
+        continue;
+      }
       visible.push(n);
     }
 
@@ -568,13 +705,16 @@ export class Stage {
       const n = visible[k];
       const x = this.laneX(n.lane);
       const rgb = n.energy ? ENERGY_RGB : LANE_RGB[n.lane];
-      const missed = n.state === 2;
-      const dropped = n.state === 1 && !n.holding;
+      const missed = n.state === NoteState.Missed;
+      const dropped = n.state === NoteState.Hit && !n.holding;
 
       if (n.dur > 0) {
         let start = n.time;
-        if (n.holding) start = t;
-        else if (n.state === 1) start = n.releaseTime;
+        if (n.holding) {
+          start = t;
+        } else if (n.state === NoteState.Hit) {
+          start = n.releaseTime;
+        }
         const d0 = Math.max(-DESPAWN, (start - t) * speed);
         const d1 = Math.min(HW_LEN - HW_NEAR, (n.end - t) * speed);
         if (d1 > d0) {
@@ -594,11 +734,17 @@ export class Stage {
         }
       }
 
-      if (n.state === 1) continue;
+      if (n.state === NoteState.Hit) {
+        continue;
+      }
       const d = (n.time - t) * speed;
-      if (d < -DESPAWN) continue;
+      if (d < -DESPAWN) {
+        continue;
+      }
       const f = this.fog(d);
-      if (f <= 0) continue;
+      if (f <= 0) {
+        continue;
+      }
       const top = this.proj(x, d, 0.22);
       const s = top.s;
       const rx = 0.48 * this.P * s;
@@ -645,7 +791,7 @@ export class Stage {
     }
   }
 
-  _drawParticles(dt) {
+  private _drawParticles(dt: number): void {
     const g = this.ctx;
     g.save();
     g.globalCompositeOperation = 'lighter';
@@ -653,7 +799,9 @@ export class Stage {
     let w = 0;
     for (const p of this.particles) {
       p.life -= dt;
-      if (p.life <= 0) continue;
+      if (p.life <= 0) {
+        continue;
+      }
       p.vy += grav * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
@@ -667,11 +815,8 @@ export class Stage {
 
   // ------------------------------------------------------------------ frame
 
-  /**
-   * @param {number} dt
-   * @param {{t:number, speed:number, notes:any[], beats:any[], mult:number, energyActive:boolean}} v
-   */
-  render(dt, v) {
+  /** Desenha um frame. */
+  render(dt: number, v: StageView): void {
     this.time += dt;
     const g = this.ctx;
     const dist = v.t * v.speed;
@@ -681,7 +826,9 @@ export class Stage {
     let lastBeat = -Infinity;
     const beats = v.beats || [];
     const bi = lowerBound(beats, v.t + 1e-6);
-    if (bi > 0) lastBeat = beats[bi - 1].time;
+    if (bi > 0) {
+      lastBeat = beats[bi - 1].time;
+    }
     const pulse = Math.exp(-Math.max(0, v.t - lastBeat) * 7);
 
     this.shake = Math.max(0, this.shake - dt * 0.8);
@@ -690,8 +837,11 @@ export class Stage {
     g.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh + pulse * 1.5);
 
     this._drawSky();
-    if (this.videoMode) this._drawVideoGlow();
-    else this._drawSun();
+    if (this.videoMode) {
+      this._drawVideoGlow();
+    } else {
+      this._drawSun();
+    }
     this._drawGrid(dist);
     this._drawHighway(v, dist, pulse);
     this._drawTargets(pulse, dt);

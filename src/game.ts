@@ -2,38 +2,155 @@
 // notas longas e "Energia" (bônus x2 ativado com Espaço).
 import {
   DIFFICULTIES, LEAD_IN, NOTE_POINTS, SUSTAIN_PPS, ENERGY_PER_PHRASE, ENERGY_DRAIN,
-} from './config.js';
+  type Difficulty, type DifficultyKey,
+} from './config.ts';
+import type { AudioEngine } from './audio/engine.ts';
+import type { ChartSong } from './chart/chartSong.ts';
+import type { Beat, SongNote } from './chart/parseChart.ts';
+import type { VideoClock } from './clock.ts';
+import type { Stage, StageView } from './stage.ts';
 
-const PENDING = 0, HIT = 1, MISSED = 2;
+export enum NoteState {
+  Pending = 0,
+  Hit = 1,
+  Missed = 2,
+}
+
+/** Nota durante a partida. */
+export interface GameNote extends SongNote {
+  /** fim (s); igual a time em notas curtas */
+  end: number;
+  state: NoteState;
+  /** nota longa sendo segurada agora */
+  holding: boolean;
+  /** quando a nota longa foi solta (s) */
+  releaseTime: number;
+  /** até onde a nota longa já rendeu pontos (s) */
+  lastT: number;
+  /** ainda vale energia (a frase não foi quebrada) */
+  energy: boolean;
+}
+
+/** Frase de energia: acertar todas as notas enche a barra. */
+interface PhraseProgress {
+  total: number;
+  hit: number;
+  failed: boolean;
+  notes: GameNote[];
+}
+
+/** Estilo visual do aviso de julgamento (classe CSS). */
+export type JudgeKind = 'perfect' | 'good' | 'miss' | 'energy' | '';
+
+/** O que o jogo mostra na tela por cima da pista. */
+export interface GameHud {
+  score(v: number): void;
+  combo(v: number): void;
+  mult(v: number, energy: boolean): void;
+  energy(v: number, active: boolean, ready: boolean): void;
+  energyZap(): void;
+  progress(p: number): void;
+  countdown(v: number): void;
+  shake(x: number, y: number, deg: number): void;
+  status(text: string): void;
+  judge(text: string, kind: JudgeKind): void;
+}
+
+export interface GameStats {
+  perfect: number;
+  good: number;
+  miss: number;
+}
+
+export interface GameResult extends GameStats {
+  score: number;
+  /** acertos / total (0–1) */
+  accuracy: number;
+  /** 1–5 */
+  stars: number;
+  maxCombo: number;
+  total: number;
+  songId: string;
+  diffKey: DifficultyKey;
+}
+
+export interface GameOptions {
+  stage: Stage;
+  engine: AudioEngine;
+  hud: GameHud;
+  onFinish: (result: GameResult) => void;
+}
+
+/** Balanço da tela durante os aplausos. */
+interface Shake {
+  /** início (s) */
+  start: number;
+  /** duração (s) */
+  len: number;
+  /** intensidade */
+  amp: number;
+}
+
 const SHAKE_PX = 5;      // amplitude do balanço da tela nos aplausos (px)
 const SHAKE_DEG = 0.35;  // rotação máxima (graus)
 const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 export class Game {
-  constructor({ stage, engine, hud, onFinish }) {
+  private readonly stage: Stage;
+  private readonly engine: AudioEngine;
+  private readonly hud: GameHud;
+  private readonly onFinish: (result: GameResult) => void;
+  running = false;
+  paused = false;
+  notes: GameNote[] = [];
+  beats: Beat[] = [];
+  /** tempo da música no último frame (s) */
+  t = 0;
+  speed = 10;
+  clock: VideoClock | null = null;
+  lanes = 0;
+
+  // estado da partida, preenchido em setup()
+  private song: ChartSong | null = null;
+  private diffKey: DifficultyKey = 'expert';
+  private diff: Difficulty = DIFFICULTIES.expert;
+  /** fim da partida (s) */
+  private duration = 0;
+  private phrases = new Map<number, PhraseProgress>();
+  private score = 0;
+  private combo = 0;
+  private maxCombo = 0;
+  private stats: GameStats = { perfect: 0, good: 0, miss: 0 };
+  /** barra de energia (0–1) */
+  private energy = 0;
+  energyActive = false;
+  /** primeira nota ainda pendente */
+  private ptr = 0;
+  private pressed: boolean[] = [];
+  /** notas longas sendo seguradas */
+  private holding = new Set<GameNote>();
+  /** último número da contagem que tocou as baquetas */
+  private lastCount = 0;
+  private shake: Shake | null = null;
+
+  constructor({ stage, engine, hud, onFinish }: GameOptions) {
     this.stage = stage;
     this.engine = engine;
     this.hud = hud;
     this.onFinish = onFinish;
-    this.running = false;
-    this.paused = false;
-    this.notes = [];
-    this.beats = [];
-    this.t = 0;
-    this.speed = 10;
   }
 
-  setup(song, diffKey) {
+  setup(song: ChartSong, diffKey: DifficultyKey): void {
     this.stop();
     this.song = song;
     this.diffKey = diffKey;
     this.diff = DIFFICULTIES[diffKey];
     const chart = song.buildChart(diffKey);
     this.lanes = chart.lanes;
-    this.notes = chart.notes.map((n) => ({
+    this.notes = chart.notes.map((n): GameNote => ({
       ...n,
       end: n.time + n.dur,
-      state: PENDING,
+      state: NoteState.Pending,
       holding: false,
       releaseTime: 0,
       lastT: 0,
@@ -46,7 +163,9 @@ export class Game {
 
     this.phrases = new Map();
     for (const n of this.notes) {
-      if (n.phrase == null) continue;
+      if (n.phrase == null) {
+        continue;
+      }
       const p = this.phrases.get(n.phrase) || { total: 0, hit: 0, failed: false, notes: [] };
       p.total++;
       p.notes.push(n);
@@ -60,7 +179,7 @@ export class Game {
     this.energy = 0;
     this.energyActive = false;
     this.ptr = 0;
-    this.pressed = new Array(this.lanes).fill(false);
+    this.pressed = new Array<boolean>(this.lanes).fill(false);
     this.holding = new Set();
     this.t = -LEAD_IN;
     this.lastCount = 0;
@@ -68,15 +187,15 @@ export class Game {
     this.stage.build(this.lanes);
   }
 
-  /** @param {import('./clock.js').VideoClock} clock relógio guiado pelo vídeo */
-  start(clock) {
+  /** @param clock relógio guiado pelo vídeo */
+  start(clock: VideoClock): void {
     this.engine.ensure();
     this.clock = clock;
     this.running = true;
     this.paused = false;
   }
 
-  stop() {
+  stop(): void {
     this.clock?.stop();
     this.clock = null;
     this.running = false;
@@ -85,55 +204,71 @@ export class Game {
     this._stopShake();
   }
 
-  _stopShake() {
-    if (this.shake) this.hud.shake(0, 0, 0);
+  private _stopShake(): void {
+    if (this.shake) {
+      this.hud.shake(0, 0, 0);
+    }
     this.shake = null;
   }
 
-  pause() {
-    if (!this.running || this.paused) return;
+  pause(): void {
+    if (!this.running || this.paused) {
+      return;
+    }
     this.paused = true;
-    for (let i = 0; i < this.lanes; i++) this.release(i);
-    this.clock.pause();
+    for (let i = 0; i < this.lanes; i++) {
+      this.release(i);
+    }
+    this.clock?.pause();
     this.engine.setEnergyFx(false);
     this._stopShake();
   }
 
-  resume() {
-    if (!this.paused) return;
-    this.clock.resume();
+  resume(): void {
+    if (!this.paused) {
+      return;
+    }
+    this.clock?.resume();
     this.paused = false;
   }
 
   /** tempo da música agora (descontando o ajuste de latência) */
-  get time() {
-    return this.clock.peek();
+  get time(): number {
+    return this.clock?.peek() ?? this.t;
   }
 
-  get baseMult() {
+  get baseMult(): number {
     return Math.min(4, 1 + Math.floor(this.combo / 10));
   }
 
-  get multiplier() {
+  get multiplier(): number {
     return this.baseMult * (this.energyActive ? 2 : 1);
   }
 
   // ------------------------------------------------------------ entrada
 
-  press(lane) {
-    if (!this.running || this.paused || lane >= this.lanes) return;
+  press(lane: number): void {
+    if (!this.running || this.paused || lane >= this.lanes) {
+      return;
+    }
     this.pressed[lane] = true;
     this.stage.setPressed(lane, true);
 
     const t = this.time;
     const w = this.diff.window;
-    let target = null;
+    let target: GameNote | null = null;
     let otherPending = false;
     for (let i = this.ptr; i < this.notes.length; i++) {
       const n = this.notes[i];
-      if (n.time > t + w) break;
-      if (n.state !== PENDING || Math.abs(n.time - t) > w) continue;
-      if (n.lane === lane) { target = n; break; }
+      if (n.time > t + w) {
+        break;
+      }
+      if (n.state !== NoteState.Pending || Math.abs(n.time - t) > w) {
+        continue;
+      }
+      if (n.lane === lane) {
+        target = n; break;
+      }
       otherPending = true;
     }
 
@@ -147,14 +282,18 @@ export class Game {
     }
   }
 
-  release(lane) {
-    if (!this.pressed || lane >= this.lanes) return;
+  release(lane: number): void {
+    if (!this.pressed || lane >= this.lanes) {
+      return;
+    }
     this.pressed[lane] = false;
     this.stage.setPressed(lane, false);
   }
 
-  activateEnergy() {
-    if (!this.running || this.paused || this.energyActive || this.energy < 0.5) return;
+  activateEnergy(): void {
+    if (!this.running || this.paused || this.energyActive || this.energy < 0.5) {
+      return;
+    }
     this.energyActive = true;
     this.stage.energyBurst();
     this.hud.judge('ENERGIA!', 'energy');
@@ -164,19 +303,26 @@ export class Game {
   // -------------------------------------------------------- julgamento
 
   /** Aplausos + tela balançando enquanto eles tocam. */
-  _applause(level) {
-    this.engine.playApplause(level).then((len) => {
-      if (!len || !this.running) return;
+  private _applause(level: number): void {
+    void this.engine.playApplause(level).then((len) => {
+      if (!len || !this.running) {
+        return;
+      }
       this.shake = { start: performance.now() / 1000, len, amp: 1 + Math.min(level, 4) * 0.25 };
     });
   }
 
   /** Balanço lento da tela: sobe rápido, acompanha o fade-out dos aplausos. */
-  _updateShake() {
+  private _updateShake(): void {
     const s = this.shake;
-    if (!s) return;
+    if (!s) {
+      return;
+    }
     const e = performance.now() / 1000 - s.start;
-    if (e >= s.len || REDUCED_MOTION.matches) return this._stopShake();
+    if (e >= s.len || REDUCED_MOTION.matches) {
+      this._stopShake();
+      return;
+    }
     const fade = Math.min(1.2, s.len * 0.4);
     const env = Math.min(1, e / 0.25) * Math.min(1, (s.len - e) / fade);
     const a = SHAKE_PX * s.amp * env;
@@ -188,15 +334,17 @@ export class Game {
     );
   }
 
-  _hit(n, err) {
-    n.state = HIT;
+  private _hit(n: GameNote, err: number): void {
+    n.state = NoteState.Hit;
     const perfect = err <= this.diff.perfect;
     this.stats[perfect ? 'perfect' : 'good']++;
     this.combo++;
     this.maxCombo = Math.max(this.maxCombo, this.combo);
     // aplausos nos combos de 30, 60, 120, 240… (30 × potência de 2)
     const q = this.combo / 30;
-    if (Number.isInteger(q) && (q & (q - 1)) === 0) this._applause(Math.log2(q));
+    if (Number.isInteger(q) && (q & (q - 1)) === 0) {
+      this._applause(Math.log2(q));
+    }
     this.score += NOTE_POINTS * this.multiplier;
     if (n.dur > 0) {
       n.holding = true;
@@ -206,8 +354,8 @@ export class Game {
     this.stage.hitEffect(n.lane, perfect, n.energy);
     this.hud.judge(perfect ? 'PERFEITO' : 'BOM', perfect ? 'perfect' : 'good');
 
-    if (n.phrase != null) {
-      const p = this.phrases.get(n.phrase);
+    const p = n.phrase != null ? this.phrases.get(n.phrase) : undefined;
+    if (p) {
       p.hit++;
       if (p.hit === p.total && !p.failed) {
         this.energy = Math.min(1, this.energy + ENERGY_PER_PHRASE);
@@ -219,37 +367,49 @@ export class Game {
     }
   }
 
-  _miss(n) {
-    n.state = MISSED;
+  private _miss(n: GameNote): void {
+    n.state = NoteState.Missed;
     this.stats.miss++;
     this._breakCombo();
     this.stage.missEffect();
-    if (n.phrase != null) {
-      const p = this.phrases.get(n.phrase);
+    const p = n.phrase != null ? this.phrases.get(n.phrase) : undefined;
+    if (p) {
       if (!p.failed) {
         p.failed = true;
-        for (const pn of p.notes) pn.energy = false;
+        for (const pn of p.notes) {
+          pn.energy = false;
+        }
       }
     }
   }
 
-  _breakCombo() {
+  private _breakCombo(): void {
     this.combo = 0;
   }
 
   // -------------------------------------------------------------- frame
 
-  update(dt) {
-    const t = (this.t = this.clock.tick());
+  update(dt: number): void {
+    const c = this.clock;
+    if (!c) {
+      return;
+    }
+    const t = (this.t = c.tick());
     const w = this.diff.window;
 
     // notas que passaram sem serem tocadas
     for (let i = this.ptr; i < this.notes.length; i++) {
       const n = this.notes[i];
-      if (n.time > t - w) break;
-      if (n.state === PENDING) this._miss(n);
+      if (n.time > t - w) {
+        break;
+      }
+      if (n.state === NoteState.Pending) {
+        this._miss(n);
+      }
     }
-    while (this.ptr < this.notes.length && this.notes[this.ptr].state !== PENDING) this.ptr++;
+    while (this.ptr < this.notes.length && this.notes[this.ptr].state !== NoteState.Pending) {
+      this.ptr++;
+    }
 
     // notas longas
     for (const n of this.holding) {
@@ -273,7 +433,7 @@ export class Game {
     }
 
     // energia
-    if (this.energyActive && !this.clock.waiting) {
+    if (this.energyActive && !c.waiting) {
       this.energy -= ENERGY_DRAIN * dt;
       if (this.energy <= 0) {
         this.energy = 0;
@@ -282,7 +442,7 @@ export class Game {
     }
 
     // distorção leve enquanto a energia está ligada (some se o vídeo travar)
-    this.engine.setEnergyFx(this.energyActive && !this.clock.waiting);
+    this.engine.setEnergyFx(this.energyActive && !c.waiting);
 
     this._updateShake();
 
@@ -293,11 +453,14 @@ export class Game {
     h.mult(this.multiplier, this.energyActive);
     h.energy(this.energy, this.energyActive, this.energy >= 0.5 && !this.energyActive);
     h.progress(Math.max(0, t) / this.duration);
-    const c = this.clock;
     const count = t < 0 && !c.waiting ? Math.ceil(-t) : 0;
     // baquetas a cada número novo da contagem (não repete ao pausar/carregar)
-    if (count && count !== this.lastCount) this.engine.playSticks();
-    if (count) this.lastCount = count;
+    if (count && count !== this.lastCount) {
+      this.engine.playSticks();
+    }
+    if (count) {
+      this.lastCount = count;
+    }
     h.countdown(count);
     // trechos longos sem notas: avisa, para não parecer que o jogo travou
     const next = this.notes[this.ptr];
@@ -310,14 +473,16 @@ export class Game {
       : c.waiting ? 'Carregando…'
       : gap > 8 && !this.holding.size ? `Próxima nota em ${Math.ceil(gap)} s` : '');
 
-    if (t > this.duration || c.ended) this._finish();
+    if (t > this.duration || c.ended) {
+      this._finish();
+    }
   }
 
-  _finish() {
+  private _finish(): void {
     this.running = false;
     this.engine.setEnergyFx(false);
     this._stopShake();
-    this.clock.stop();
+    this.clock?.stop();
     const total = this.notes.length;
     const hits = this.stats.perfect + this.stats.good;
     const acc = total ? hits / total : 0;
@@ -329,13 +494,13 @@ export class Game {
       maxCombo: this.maxCombo,
       total,
       ...this.stats,
-      songId: this.song.id,
+      songId: this.song?.id ?? '',
       diffKey: this.diffKey,
     });
   }
 
   /** dados que o Stage precisa para desenhar o frame */
-  view() {
+  view(): StageView {
     return {
       t: this.t,
       speed: this.speed,
