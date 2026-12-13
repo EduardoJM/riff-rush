@@ -52,9 +52,12 @@ O menu funciona em etapas:
    recorde de cada uma, e o botão **JOGAR** (clique duplo numa dificuldade também começa).
    Dificuldades que o chart não tem, ou que estão inacabadas, aparecem desabilitadas.
 
-O ⚙ no topo da lista abre as **Configurações** (teclas). `Esc` ou ‹ volta para a lista. Ao sair
+O ⚙ no topo da lista abre as **Configurações** (teclas). `Esc`, `Backspace` ou ‹ volta para a lista. Ao sair
 de uma partida, o menu volta na tela de dificuldade da mesma música. Em telas pequenas o celular
 ocupa a tela toda.
+
+O celular também funciona pelo teclado: `↑`/`↓` andam pelos itens da tela (na de dificuldade, já
+trocam a dificuldade), `Enter` escolhe (numa dificuldade, já começa a partida) e `Backspace` volta.
 
 ### `songs.json`
 

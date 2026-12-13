@@ -278,10 +278,16 @@ function goTo(name: Page): void {
     capturing = -1; renderKeys();
   }
   // foco no primeiro controle da página, para dar para navegar pelo teclado
-  const focus = name === 'diff' ? $('difficulty').querySelector<HTMLElement>('.selected') || $('playBtn')
-    : name === 'results' ? $('againBtn')
-    : name === 'songs' ? $('songList').querySelector<HTMLElement>('.song.selected, .song') : $('keys').querySelector('button');
+  const focus = pageFocusTarget(name);
   setTimeout(() => focus?.focus({ preventScroll: name !== 'songs' }), 40);
+}
+
+/** Controle principal de uma página: onde o foco começa. */
+function pageFocusTarget(name: Page): HTMLElement | null {
+  return name === 'diff' ? $('difficulty').querySelector<HTMLElement>('.selected') || $('playBtn')
+    : name === 'results' ? $('againBtn')
+    : name === 'songs' ? $('songList').querySelector<HTMLElement>('.song.selected') || $('songList').querySelector<HTMLElement>('.song')
+    : $('keys').querySelector('button');
 }
 
 function menuBack(): void {
@@ -410,6 +416,10 @@ function renderDiffPage(): void {
     : err ? 'O chart dessa música não pôde ser lido' : !loaded ? 'Carregando chart…' : '';
   $<HTMLButtonElement>('playBtn').disabled = !!hint;
   $('playHint').textContent = hint;
+  // enquanto o chart carregava os botões estavam desabilitados e o foco se perdeu
+  if (page === 'diff' && (document.activeElement === document.body || document.activeElement === null)) {
+    pageFocusTarget('diff')?.focus({ preventScroll: true });
+  }
 }
 
 async function selectSong(id: string): Promise<void> {
@@ -482,7 +492,7 @@ async function initLibrary(): Promise<void> {
   entry = library.find((e) => e.id === settings.song) || null;
   refreshMenu();
   if (page === 'songs') {
-    $('songList').querySelector<HTMLElement>('.song.selected, .song')?.focus({ preventScroll: true });
+    pageFocusTarget('songs')?.focus({ preventScroll: true });
   }
 }
 
@@ -879,6 +889,61 @@ bindKeyboard({
   // Esc: pausa durante a partida; no menu, volta uma página
   onPause: () => (game.running ? togglePause() : $('menu').classList.contains('hidden') ? null : menuBack()),
   isPlaying: () => game.running && !game.paused,
+});
+
+// ------------------------------------------------ teclado no celular do menu
+// ↑/↓ andam pelos botões da página, Enter aperta, Backspace volta (como o Esc)
+
+/** Botões da página atual do celular, na ordem em que aparecem. */
+function pageControls(): HTMLElement[] {
+  return [...$(PAGES[page]).querySelectorAll<HTMLElement>('button:not(:disabled)')]
+    .filter((b) => b.getClientRects().length > 0);
+}
+
+/** Botão da página que está com o foco, ou o principal da página. */
+function focusedControl(): HTMLElement | null {
+  const el = document.activeElement;
+  return el instanceof HTMLElement && pageControls().includes(el) ? el : pageFocusTarget(page);
+}
+
+function moveFocus(step: 1 | -1): void {
+  const items = pageControls();
+  const current = focusedControl();
+  const i = current ? items.indexOf(current) : -1;
+  const next = items[Math.min(items.length - 1, Math.max(0, i + step))];
+  if (!next) {
+    return;
+  }
+  next.focus();
+  // na tela de dificuldade, passar por uma dificuldade já seleciona
+  if (next.closest('#difficulty')) {
+    next.click();
+  }
+}
+
+window.addEventListener('keydown', (e) => {
+  // tecla já usada (troca de tecla da pista), partida rolando ou celular fora da tela
+  if (e.defaultPrevented || capturing >= 0 || game.running || phoneLeaving || $('menu').classList.contains('hidden')) {
+    return;
+  }
+  if (e.altKey || e.ctrlKey || e.metaKey) {
+    return;
+  }
+  if (e.code === 'ArrowDown' || e.code === 'ArrowUp') {
+    e.preventDefault();
+    moveFocus(e.code === 'ArrowDown' ? 1 : -1);
+  } else if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+    e.preventDefault();
+    const target = focusedControl();
+    if (e.repeat || !target) {
+      return;
+    }
+    // Enter numa dificuldade já começa a partida
+    (target.closest('#difficulty') ? $('playBtn') : target).click();
+  } else if (e.code === 'Backspace') {
+    e.preventDefault();
+    menuBack();
+  }
 });
 
 document.addEventListener('visibilitychange', () => {
