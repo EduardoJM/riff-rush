@@ -35,8 +35,6 @@ export interface ChartSongOptions {
 export interface BuiltChart {
   lanes: number;
   notes: SongNote[];
-  /** notas abertas ignoradas (o jogo não tem pista para elas) */
-  skippedOpen: number;
   /** tempo (s) da primeira nota */
   start: number;
   /** tempo (s) em que a última nota termina */
@@ -144,6 +142,6 @@ export class ChartSong {
     const notes = res.notes.filter((n) => n.time >= 0);
     const start = notes.length ? notes[0].time : 0;
     const end = notes.reduce((m, n) => Math.max(m, n.time + n.dur), 0);
-    return (this._charts[diffKey] = { lanes, notes, skippedOpen: res.skippedOpen, start, end });
+    return (this._charts[diffKey] = { lanes, notes, start, end });
   }
 }

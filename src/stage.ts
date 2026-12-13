@@ -68,7 +68,7 @@ interface Projected {
 
 const LANE_W = 1.15;   // largura de uma pista em unidades do mundo
 const HW_LEN = 72;     // comprimento da pista
-const HW_NEAR = 2.5;   // quanto a pista passa da linha de acerto em direção ao jogador
+const HW_NEAR = 2.5;   // quanto a pista passa da linha de acerto em direção ao jogador (mínimo)
 const DESPAWN = 3.5;   // profundidade (negativa) em que notas somem
 const CAM = 8;         // distância da "câmera" à linha de acerto
 const FOG_NEAR = 28;
@@ -162,6 +162,13 @@ export class Stage {
   hy = 0;
   /** pixels por unidade do mundo na linha de acerto */
   P = 0;
+  /**
+   * Quanto a pista passa da linha de acerto em direção ao jogador: no mínimo
+   * HW_NEAR, ou o necessário para ela sair pela parte de baixo da tela.
+   */
+  near = HW_NEAR;
+  /** profundidade (negativa) em que as notas somem: depois da ponta da pista */
+  despawn = DESPAWN;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -210,6 +217,12 @@ export class Stage {
     if (this.videoMode) {
       this.hy = this.H * (this.W < this.H ? 0.36 : 0.42);
     }
+    // a ponta da pista tem que passar da borda de baixo, com folga para o
+    // tremor da tela (que desloca tudo em até ~0,13 P na vertical)
+    const bottom = this.H + this.P * 0.15 + 4;
+    const scale = (bottom - this.hy) / (this.sy - this.hy); // escala da perspectiva necessária
+    this.near = Math.max(HW_NEAR, CAM * (1 - 1 / scale));
+    this.despawn = Math.max(DESPAWN, this.near + 1);
     this.onLayout?.();
   }
 
@@ -498,8 +511,8 @@ export class Stage {
     g.lineWidth = 1;
     // linhas horizontais rolando
     const off = ((dist % 4) + 4) % 4;
-    for (let d = -HW_NEAR - 4 + off; d < 160; d += 4) {
-      if (d < -HW_NEAR - 1) {
+    for (let d = -this.near - 4 + off; d < 160; d += 4) {
+      if (d < -this.near - 1) {
         continue;
       }
       const a = this.proj(0, d);
@@ -511,14 +524,14 @@ export class Stage {
     }
     // linhas que convergem no horizonte
     // todas começam/terminam na mesma altura: um gradiente e um único stroke
-    const y0 = this.proj(0, -HW_NEAR - 1).y, y1 = this.proj(0, 160).y;
+    const y0 = this.proj(0, -this.near - 1).y, y1 = this.proj(0, 160).y;
     const grd = g.createLinearGradient(0, y0, 0, y1);
     grd.addColorStop(0, 'rgba(120,40,180,0.45)');
     grd.addColorStop(1, 'rgba(120,40,180,0)');
     g.strokeStyle = grd;
     g.beginPath();
     for (let x = -60; x <= 60; x += 4) {
-      const a = this.proj(x, -HW_NEAR - 1), b = this.proj(x, 160);
+      const a = this.proj(x, -this.near - 1), b = this.proj(x, 160);
       g.moveTo(a.x, a.y);
       g.lineTo(b.x, b.y);
     }
@@ -529,7 +542,7 @@ export class Stage {
   private _drawHighway(v: StageView, dist: number, pulse: number): void {
     const g = this.ctx;
     const half = (this.lanes * LANE_W + 0.3) / 2;
-    const dNear = -HW_NEAR, dFar = HW_LEN - HW_NEAR;
+    const dNear = -this.near, dFar = HW_LEN - HW_NEAR;
 
     // superfície
     const a = this.proj(0, dNear), b = this.proj(0, dFar);
@@ -567,7 +580,7 @@ export class Stage {
     // linhas das batidas
     const beats = v.beats || [];
     const ahead = dFar / v.speed;
-    for (let i = lowerBound(beats, v.t - HW_NEAR / v.speed); i < beats.length; i++) {
+    for (let i = lowerBound(beats, v.t - this.near / v.speed); i < beats.length; i++) {
       const bt = beats[i];
       if (bt.time - v.t > ahead) {
         break;
@@ -693,7 +706,7 @@ export class Stage {
         continue;
       }
       const farD = sustain ? (n.end - t) * speed : (n.time - t) * speed;
-      if (farD < -DESPAWN) {
+      if (farD < -this.despawn) {
         continue;
       }
       visible.push(n);
@@ -715,7 +728,7 @@ export class Stage {
         } else if (n.state === NoteState.Hit) {
           start = n.releaseTime;
         }
-        const d0 = Math.max(-DESPAWN, (start - t) * speed);
+        const d0 = Math.max(-this.despawn, (start - t) * speed);
         const d1 = Math.min(HW_LEN - HW_NEAR, (n.end - t) * speed);
         if (d1 > d0) {
           const w = n.holding ? 0.15 + Math.sin(this.time * 40) * 0.025 : 0.12;
@@ -738,7 +751,7 @@ export class Stage {
         continue;
       }
       const d = (n.time - t) * speed;
-      if (d < -DESPAWN) {
+      if (d < -this.despawn) {
         continue;
       }
       const f = this.fog(d);

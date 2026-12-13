@@ -395,7 +395,7 @@ async function selectSong(id: string): Promise<void> {
   // (entradas com erro no songs.json já estão no cache, como Error)
   if (cached || !isPlayable(entry)) {
     if (cached && !(cached instanceof Error)) {
-      useSong(cached);
+      song = cached;
     }
     refreshMenu();
     return;
@@ -414,7 +414,7 @@ async function selectSong(id: string): Promise<void> {
     return;
   } // o jogador já escolheu outra música
   if (!(loaded instanceof Error)) {
-    useSong(loaded);
+    song = loaded;
   }
   refreshMenu();
 }
@@ -753,22 +753,6 @@ function audienceComments(r: GameResult, record: boolean): AudienceComment[] {
     who: names[i % names.length],
     likes: Math.round((20 + r.stars * r.stars * 30) * (0.4 + Math.random()) * (i === 0 ? 2 : 1)),
   }));
-}
-
-// ------------------------------------------------------------- chart
-
-const warnedSongs = new Set<string>(); // músicas que já mostraram o aviso de notas abertas
-
-function useSong(s: ChartSong): void {
-  song = s;
-  if (warnedSongs.has(s.id)) {
-    return;
-  } // avisa uma vez por música
-  warnedSongs.add(s.id);
-  const skipped = s.available.reduce((n, d) => Math.max(n, s.buildChart(d).skippedOpen), 0);
-  if (skipped) {
-    toast(`${skipped} nota(s) aberta(s) ignorada(s) neste chart`, 5000);
-  }
 }
 
 // ------------------------------------------------------------- menu

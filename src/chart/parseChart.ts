@@ -297,7 +297,7 @@ export function buildNotes(
   instrumentKey: string,
   chartDiff: ChartDiffName,
   extraOffset = 0,
-): { notes: SongNote[]; maxFret: number; skippedOpen: number } | null {
+): { notes: SongNote[]; maxFret: number } | null {
   const track = chart.tracks[instrumentKey]?.[chartDiff];
   if (!track) {
     return null;
@@ -319,11 +319,10 @@ export function buildNotes(
   };
 
   let maxFret = 0;
-  let skippedOpen = 0;
   const notes: SongNote[] = [];
   for (const n of track.notes) {
     if (n.fret === 'open') {
-      skippedOpen++; continue;
+      continue;
     }
     maxFret = Math.max(maxFret, n.fret);
     const time = toSec(n.tick) + shift;
@@ -334,7 +333,7 @@ export function buildNotes(
   // dois N no mesmo tick e traste (arquivo malformado): mantém um só
   notes.sort((a, b) => a.time - b.time || a.lane - b.lane);
   const dedup = notes.filter((n, i) => i === 0 || n.time !== notes[i - 1].time || n.lane !== notes[i - 1].lane);
-  return { notes: dedup, maxFret, skippedOpen };
+  return { notes: dedup, maxFret };
 }
 
 /** Linhas de batida (uma por tempo, forte no início de cada compasso). */
