@@ -97,6 +97,9 @@ kbd {
   box-shadow: 0 0 14px color-mix(in srgb, var(--c) 50%, transparent), inset 0 0 10px color-mix(in srgb, var(--c) 30%, transparent);
 }
 .hint { color: var(--dim); font-size: 13px; line-height: 1.7; margin: 0; }
+.pad-status { text-align: center; font-size: 12px; color: var(--dim); margin-bottom: 10px; }
+.pad-status.on { color: var(--text); }
+.keys .padbind { font-size: 14px; }
 .cyan { color: var(--energy); text-shadow: 0 0 8px var(--energy); }
 
 .play {

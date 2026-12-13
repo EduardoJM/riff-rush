@@ -10,6 +10,9 @@ import { fetchLibrary, isPlayable, loadLibrarySong, type LibraryEntry } from './
 import type { ChartSong } from './chart/chartSong.ts';
 import type { Beat } from './chart/parseChart.ts';
 import { bindKeyboard, buildTouch, keyLabel } from './input.ts';
+import {
+  GamepadInput, PadButton, DEFAULT_PAD_LANES, PAD_RESERVED, padButtonLabel, padName, padStyle,
+} from './gamepad.ts';
 import { VideoPlayer } from './video.ts';
 import { VideoClock } from './clock.ts';
 import type { Point } from './utils/math/point.ts';
@@ -44,6 +47,8 @@ function find<T extends HTMLElement = HTMLElement>(root: ParentNode, selector: s
 interface Settings {
   difficulty: DifficultyKey;
   keys: KeyBinding[];
+  /** botão do controle de cada pista (índices da Gamepad API) */
+  pad: number[];
   /** id da última música escolhida */
   song?: string;
 }
@@ -61,6 +66,13 @@ const validKeys = (k: unknown): k is KeyBinding[] =>
   new Set(k.map((x: KeyBinding) => x.code)).size === k.length;
 if (!validKeys(settings.keys)) {
   settings.keys = DEFAULT_KEYS.map((k) => ({ ...k }));
+}
+const validPad = (p: unknown): p is number[] =>
+  Array.isArray(p) && p.length === DEFAULT_PAD_LANES.length &&
+  p.every((b) => Number.isInteger(b) && b >= 0 && !PAD_RESERVED.includes(b as number)) &&
+  new Set(p).size === p.length;
+if (!validPad(settings.pad)) {
+  settings.pad = [...DEFAULT_PAD_LANES];
 }
 localStorage.removeItem('riffrush.lastChart');
 const saveSettings = (): void => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
@@ -274,8 +286,9 @@ function goTo(name: Page): void {
     el.classList.toggle('behind', key !== name && PAGE_DEPTH[key] < PAGE_DEPTH[name]);
     el.inert = key !== name;
   }
-  if (name !== 'settings' && capturing >= 0) {
-    capturing = -1; renderKeys();
+  if (name !== 'settings' && (capturing >= 0 || padCapturing >= 0)) {
+    capturing = -1; padCapturing = -1;
+    renderKeys(); renderPad();
   }
   // foco no primeiro controle da página, para dar para navegar pelo teclado
   const focus = pageFocusTarget(name);
@@ -354,6 +367,7 @@ function refreshMenu(): void {
   renderDiffPage();
   renderKeys();
   stage.build(currentLanes());
+  renderPad();
 }
 
 function renderSongList(): void {
@@ -541,6 +555,7 @@ function togglePause(): void {
   } else {
     game.pause();
     show('pause');
+    $('resumeBtn').focus({ preventScroll: true });
   }
 }
 
@@ -844,7 +859,9 @@ $('keys').addEventListener('click', (e) => {
   }
   const lane = Number(b.dataset.lane);
   capturing = capturing === lane ? -1 : lane;
+  padCapturing = -1;
   renderKeys();
+  renderPad();
 });
 
 $('resetKeys').addEventListener('click', () => {
@@ -855,6 +872,12 @@ $('resetKeys').addEventListener('click', () => {
 });
 
 function captureKey(e: KeyboardEvent): boolean {
+  // esperando um botão do controle: Esc cancela
+  if (padCapturing >= 0 && e.code === 'Escape') {
+    padCapturing = -1;
+    renderPad();
+    return true;
+  }
   if (capturing < 0) {
     return false;
   }
@@ -891,24 +914,42 @@ bindKeyboard({
   isPlaying: () => game.running && !game.paused,
 });
 
-// ------------------------------------------------ teclado no celular do menu
-// ↑/↓ andam pelos botões da página, Enter aperta, Backspace volta (como o Esc)
+// ------------------------------------- navegar pelo menu com teclado/controle
+// ↑/↓ andam pelos botões da tela, Enter/A aperta, Backspace/B volta.
+// Vale no celular do menu e na tela de pausa.
 
-/** Botões da página atual do celular, na ordem em que aparecem. */
-function pageControls(): HTMLElement[] {
-  return [...$(PAGES[page]).querySelectorAll<HTMLElement>('button:not(:disabled)')]
+type NavScreen = 'menu' | 'pause';
+
+/** Tela que dá para navegar agora, se houver. */
+function navScreen(): NavScreen | null {
+  if (capturing >= 0 || padCapturing >= 0) {
+    return null; // a próxima tecla/botão vai para uma pista
+  }
+  if (game.running) {
+    return game.paused && !$('pause').classList.contains('hidden') ? 'pause' : null;
+  }
+  return phoneLeaving || $('menu').classList.contains('hidden') ? null : 'menu';
+}
+
+/** Botões da tela, na ordem em que aparecem. */
+function screenControls(where: NavScreen): HTMLElement[] {
+  const root = where === 'pause' ? $('pause') : $(PAGES[page]);
+  return [...root.querySelectorAll<HTMLElement>('button:not(:disabled)')]
     .filter((b) => b.getClientRects().length > 0);
 }
 
-/** Botão da página que está com o foco, ou o principal da página. */
-function focusedControl(): HTMLElement | null {
+/** Botão da tela que está com o foco, ou o principal dela. */
+function focusedControl(where: NavScreen): HTMLElement | null {
   const el = document.activeElement;
-  return el instanceof HTMLElement && pageControls().includes(el) ? el : pageFocusTarget(page);
+  if (el instanceof HTMLElement && screenControls(where).includes(el)) {
+    return el;
+  }
+  return where === 'pause' ? $('resumeBtn') : pageFocusTarget(page);
 }
 
-function moveFocus(step: 1 | -1): void {
-  const items = pageControls();
-  const current = focusedControl();
+function moveFocus(where: NavScreen, step: 1 | -1): void {
+  const items = screenControls(where);
+  const current = focusedControl(where);
   const i = current ? items.indexOf(current) : -1;
   const next = items[Math.min(items.length - 1, Math.max(0, i + step))];
   if (!next) {
@@ -921,29 +962,136 @@ function moveFocus(step: 1 | -1): void {
   }
 }
 
-window.addEventListener('keydown', (e) => {
-  // tecla já usada (troca de tecla da pista), partida rolando ou celular fora da tela
-  if (e.defaultPrevented || capturing >= 0 || game.running || phoneLeaving || $('menu').classList.contains('hidden')) {
-    return;
+function activateFocused(where: NavScreen): void {
+  const target = focusedControl(where);
+  // Enter/A numa dificuldade já começa a partida
+  (target?.closest('#difficulty') ? $('playBtn') : target)?.click();
+}
+
+function navBack(where: NavScreen): void {
+  if (where === 'pause') {
+    togglePause();
+  } else {
+    menuBack();
   }
-  if (e.altKey || e.ctrlKey || e.metaKey) {
+}
+
+window.addEventListener('keydown', (e) => {
+  const where = navScreen();
+  // tecla já usada (troca de tecla da pista) ou nada para navegar
+  if (e.defaultPrevented || !where || e.altKey || e.ctrlKey || e.metaKey) {
     return;
   }
   if (e.code === 'ArrowDown' || e.code === 'ArrowUp') {
     e.preventDefault();
-    moveFocus(e.code === 'ArrowDown' ? 1 : -1);
+    moveFocus(where, e.code === 'ArrowDown' ? 1 : -1);
   } else if (e.code === 'Enter' || e.code === 'NumpadEnter') {
     e.preventDefault();
-    const target = focusedControl();
-    if (e.repeat || !target) {
-      return;
+    if (!e.repeat) {
+      activateFocused(where);
     }
-    // Enter numa dificuldade já começa a partida
-    (target.closest('#difficulty') ? $('playBtn') : target).click();
   } else if (e.code === 'Backspace') {
     e.preventDefault();
-    menuBack();
+    navBack(where);
   }
+});
+
+// ------------------------------------------------------------- controle
+
+let padCapturing = -1; // pista aguardando novo botão do controle, ou -1
+
+function renderPad(): void {
+  const pad = gamepad.pad;
+  const style = padStyle(pad);
+  $('padStatus').textContent = pad ? `${padName(pad)} conectado` : 'Nenhum controle. Conecte um e aperte qualquer botão dele.';
+  $('padStatus').classList.toggle('on', !!pad);
+  $('padKeys').innerHTML = settings.pad
+    .map((b, i) =>
+      `<button class="keybind padbind${padCapturing === i ? ' capturing' : ''}" data-lane="${i}" style="--c:${LANE_COLORS[i]}"
+        title="Clique para trocar o botão da pista ${i + 1}">${padCapturing === i ? '…' : esc(padButtonLabel(b, style))}</button>`)
+    .join('');
+  const custom = settings.pad.some((b, i) => b !== DEFAULT_PAD_LANES[i]);
+  $('resetPad').textContent = `Restaurar padrão (${DEFAULT_PAD_LANES.map((b) => padButtonLabel(b, style)).join(' ')})`;
+  $('resetPad').classList.toggle('hidden', !custom);
+  $('padHint').textContent = padCapturing >= 0
+    ? `Aperte no controle o novo botão da pista ${padCapturing + 1} (Esc cancela)`
+    : `Clique numa pista para trocar o botão. ${padButtonLabel(PadButton.Y, style)} ou ${padButtonLabel(PadButton.Select, style)} ativa a energia, ${padButtonLabel(PadButton.Start, style)} pausa.`;
+}
+
+$('padKeys').addEventListener('click', (e) => {
+  const b = (e.target as Element).closest<HTMLElement>('.padbind');
+  if (!b) {
+    return;
+  }
+  const lane = Number(b.dataset.lane);
+  capturing = -1;
+  padCapturing = padCapturing === lane ? -1 : lane;
+  renderKeys();
+  renderPad();
+});
+
+$('resetPad').addEventListener('click', () => {
+  settings.pad = [...DEFAULT_PAD_LANES];
+  padCapturing = -1;
+  saveSettings();
+  renderPad();
+});
+
+/** Botão apertado enquanto uma pista espera o novo botão. */
+function capturePadButton(button: number): boolean {
+  if (padCapturing < 0) {
+    return false;
+  }
+  if (PAD_RESERVED.includes(button)) {
+    toast('Esse botão é reservado (energia, pausa ou o botão central).');
+    return true;
+  }
+  // se o botão já estava em outra pista, as duas trocam de lugar
+  const other = settings.pad.indexOf(button);
+  if (other >= 0 && other !== padCapturing) {
+    settings.pad[other] = settings.pad[padCapturing];
+  }
+  const lane = padCapturing;
+  settings.pad[lane] = button;
+  padCapturing = -1;
+  saveSettings();
+  renderPad();
+  // devolve o foco para a pista, para seguir navegando pelo controle
+  $('padKeys').querySelector<HTMLElement>(`[data-lane="${lane}"]`)?.focus();
+  return true;
+}
+
+const gamepad = new GamepadInput({
+  getLanes: () => settings.pad,
+  isPlaying: () => game.running && !game.paused,
+  onPress: (l) => game.press(l),
+  onRelease: (l) => game.release(l),
+  onEnergy: () => game.activateEnergy(),
+  // Start: pausa/continua a partida; no menu, volta uma página
+  onPause: () => (game.running ? togglePause() : navScreen() === 'menu' ? menuBack() : undefined),
+  onButton: (button, repeat) => {
+    if (!repeat && capturePadButton(button)) {
+      return true;
+    }
+    const where = navScreen();
+    if (!where) {
+      return false;
+    }
+    if (button === PadButton.Up || button === PadButton.Down) {
+      moveFocus(where, button === PadButton.Down ? 1 : -1);
+    } else if (button === PadButton.A) {
+      activateFocused(where);
+    } else if (button === PadButton.B) {
+      navBack(where);
+    } else {
+      return false;
+    }
+    return true;
+  },
+  onChange: (pad) => {
+    renderPad();
+    toast(pad ? `${padName(pad)} conectado` : 'Controle desconectado');
+  },
 });
 
 document.addEventListener('visibilitychange', () => {
@@ -962,6 +1110,7 @@ let last = performance.now();
 function frame(now: number): void {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  gamepad.poll();
   if (game.running) {
     if (!game.paused) {
       game.update(dt);
