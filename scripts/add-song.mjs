@@ -4,15 +4,15 @@
 //   npm run add-song -- "<pasta do Clone Hero>" --youtube <link> [--inicio <s>]
 //                       [--nome "..."] [--banda "..."] [--ano 1970]
 //
-// Copia notes.chart (e song.ini, se houver) para public/charts/<banda-musica>/,
+// Copia notes.chart ou notes.mid (e song.ini, se houver) para public/charts/<banda-musica>/,
 // confere se o chart é válido e grava a entrada em public/songs.json.
 // Nome, banda e ano vêm do song.ini/chart quando não são informados.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseChart, decodeChartText, parseIni } from '../src/chart/parseChart.js';
+import { parseIni } from '../src/chart/parseChart.js';
 import { ChartSong } from '../src/chart/chartSong.js';
-import { validateEntry } from '../src/chart/library.js';
+import { validateEntry, parseChartFile } from '../src/chart/library.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = path.join(ROOT, 'public');
@@ -50,11 +50,10 @@ if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) fail(`pasta não enc
 
 const files = fs.readdirSync(dir);
 const find = (name) => files.find((f) => f.toLowerCase() === name);
-const chartFile = find('notes.chart') || files.find((f) => /\.chart$/i.test(f));
-if (!chartFile) {
-  fail(find('notes.mid') ? 'essa música usa notes.mid, que o jogo ainda não suporta (só .chart).'
-    : 'não há arquivo .chart nessa pasta.');
-}
+// o Clone Hero prefere notes.mid quando a pasta tem os dois
+const chartFile = find('notes.mid') || find('notes.chart') || files.find((f) => /\.(chart|midi?)$/i.test(f));
+if (!chartFile) fail('não há arquivo .chart ou .mid nessa pasta.');
+const chartName = /\.midi?$/i.test(chartFile) ? 'notes.mid' : 'notes.chart';
 const iniFile = find('song.ini');
 
 const chartBytes = fs.readFileSync(path.join(dir, chartFile));
@@ -63,7 +62,7 @@ const ini = iniText ? parseIni(iniText) : {};
 
 let chart, song;
 try {
-  chart = parseChart(decodeChartText(chartBytes.buffer.slice(chartBytes.byteOffset, chartBytes.byteOffset + chartBytes.length)));
+  chart = parseChartFile(chartBytes.buffer.slice(chartBytes.byteOffset, chartBytes.byteOffset + chartBytes.length), chartFile);
   song = new ChartSong({ chart, ini, fallbackName: path.basename(dir) });
 } catch (err) {
   fail(`chart inválido: ${err.message}`);
@@ -83,7 +82,7 @@ const entry = {
   ...(ano ? { ano } : {}),
   youtube: opts.youtube,
   inicioNoVideo: Number(opts.inicio ?? 0),
-  chart: rel('notes.chart'),
+  chart: rel(chartName),
   ...(iniFile ? { ini: rel('song.ini') } : {}),
 };
 const problem = validateEntry(entry);
@@ -94,10 +93,14 @@ if (!Array.isArray(data.songs)) fail('public/songs.json precisa ter uma lista "s
 
 const out = path.join(PUBLIC, 'charts', folder);
 fs.mkdirSync(out, { recursive: true });
-fs.writeFileSync(path.join(out, 'notes.chart'), chartBytes);
+fs.writeFileSync(path.join(out, chartName), chartBytes);
+// trocou de formato: remove o arquivo antigo para não ficar lixo na pasta
+const other = path.join(out, chartName === 'notes.mid' ? 'notes.chart' : 'notes.mid');
+if (fs.existsSync(other)) fs.rmSync(other);
 if (iniFile) fs.writeFileSync(path.join(out, 'song.ini'), iniText);
 
-const i = data.songs.findIndex((s) => s.chart === entry.chart);
+// mesma pasta = mesma música (mesmo que o chart tenha mudado de .chart para .mid)
+const i = data.songs.findIndex((s) => s.chart === entry.chart || s.chart?.startsWith(`charts/${folder}/`));
 if (i >= 0) data.songs[i] = entry;
 else data.songs.push(entry);
 fs.writeFileSync(SONGS_JSON, JSON.stringify(data, null, 2) + '\n');

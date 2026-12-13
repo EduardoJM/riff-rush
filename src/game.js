@@ -5,6 +5,9 @@ import {
 } from './config.js';
 
 const PENDING = 0, HIT = 1, MISSED = 2;
+const SHAKE_PX = 5;      // amplitude do balanço da tela nos aplausos (px)
+const SHAKE_DEG = 0.35;  // rotação máxima (graus)
+const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 export class Game {
   constructor({ stage, engine, hud, onFinish }) {
@@ -78,6 +81,12 @@ export class Game {
     this.clock = null;
     this.running = false;
     this.paused = false;
+    this._stopShake();
+  }
+
+  _stopShake() {
+    if (this.shake) this.hud.shake(0, 0, 0);
+    this.shake = null;
   }
 
   pause() {
@@ -85,6 +94,7 @@ export class Game {
     this.paused = true;
     for (let i = 0; i < this.lanes; i++) this.release(i);
     this.clock.pause();
+    this._stopShake();
   }
 
   resume() {
@@ -150,12 +160,40 @@ export class Game {
 
   // -------------------------------------------------------- julgamento
 
+  /** Aplausos + tela balançando enquanto eles tocam. */
+  _applause(level) {
+    this.engine.playApplause(level).then((len) => {
+      if (!len || !this.running) return;
+      this.shake = { start: performance.now() / 1000, len, amp: 1 + Math.min(level, 4) * 0.25 };
+    });
+  }
+
+  /** Balanço lento da tela: sobe rápido, acompanha o fade-out dos aplausos. */
+  _updateShake() {
+    const s = this.shake;
+    if (!s) return;
+    const e = performance.now() / 1000 - s.start;
+    if (e >= s.len || REDUCED_MOTION.matches) return this._stopShake();
+    const fade = Math.min(1.2, s.len * 0.4);
+    const env = Math.min(1, e / 0.25) * Math.min(1, (s.len - e) / fade);
+    const a = SHAKE_PX * s.amp * env;
+    const w = 2 * Math.PI;
+    this.hud.shake(
+      a * Math.sin(w * 1.7 * e) + a * 0.35 * Math.sin(w * 3.1 * e + 0.7),
+      a * 0.6 * Math.sin(w * 2.3 * e + 1.3),
+      SHAKE_DEG * s.amp * env * Math.sin(w * 1.1 * e + 0.4),
+    );
+  }
+
   _hit(n, err) {
     n.state = HIT;
     const perfect = err <= this.diff.perfect;
     this.stats[perfect ? 'perfect' : 'good']++;
     this.combo++;
     this.maxCombo = Math.max(this.maxCombo, this.combo);
+    // aplausos nos combos de 30, 60, 120, 240… (30 × potência de 2)
+    const q = this.combo / 30;
+    if (Number.isInteger(q) && (q & (q - 1)) === 0) this._applause(Math.log2(q));
     this.score += NOTE_POINTS * this.multiplier;
     if (n.dur > 0) {
       n.holding = true;
@@ -237,6 +275,8 @@ export class Game {
       }
     }
 
+    this._updateShake();
+
     // HUD
     const h = this.hud;
     h.score(Math.floor(this.score));
@@ -266,6 +306,7 @@ export class Game {
 
   _finish() {
     this.running = false;
+    this._stopShake();
     this.clock.stop();
     const total = this.notes.length;
     const hits = this.stats.perfect + this.stats.good;

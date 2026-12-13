@@ -9,6 +9,14 @@
       "chart": "charts/black-sabbath-iron-man/notes.chart"
     },
     {
+      "nome": "Smooth Criminal",
+      "banda": "Michael Jackson",
+      "ano": 1988,
+      "youtube": "https://www.youtube.com/watch?v=XzNWRmqibNE",
+      "inicioNoVideo": -1,
+      "chart": "charts/michael-jackson-smooth-criminal/notes.chart"
+    },
+    {
       "nome": "Stairway To Heaven",
       "banda": "Led Zeppelin",
       "ano": 1971,
@@ -16,6 +24,22 @@
       "inicioNoVideo": -0.4,
       "chart": "charts/led-zeppelin-stairway-to-heaven/notes.chart",
       "ini": "charts/led-zeppelin-stairway-to-heaven/song.ini"
+    },
+    {
+      "nome": "We Will Rock You",
+      "banda": "Queen",
+      "ano": 1977,
+      "youtube": "https://www.youtube.com/watch?v=-tJYN-eG1zk",
+      "inicioNoVideo": 0.5,
+      "chart": "charts/queen-we-will-rock-you/notes.mid"
+    },
+    {
+      "nome": "Jump",
+      "banda": "Van Halen",
+      "ano": 1984,
+      "youtube": "https://www.youtube.com/watch?v=SwYN7mTi6HM",
+      "inicioNoVideo": -1,
+      "chart": "charts/van-halen-jump/notes.chart"
     }
   ]
 }

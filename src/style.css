@@ -129,16 +129,6 @@ kbd {
 }
 .ghost:hover { background: rgba(255, 255, 255, 0.06); }
 
-/* ------------------------------------------------------------- resultado */
-
-.stars { font-size: 40px; color: #ffd76a; text-shadow: 0 0 14px rgba(255, 215, 106, 0.7); letter-spacing: 4px; }
-.stars span { color: rgba(255, 255, 255, 0.15); text-shadow: none; }
-.res-score { font-size: 46px; font-weight: 900; font-variant-numeric: tabular-nums; margin: 4px 0; }
-.res-record { color: var(--energy); font-weight: 700; min-height: 20px; letter-spacing: 0.1em; }
-.res-grid { display: grid; grid-template-columns: 1fr auto; gap: 6px 18px; margin: 18px 0 6px; text-align: left; }
-.res-grid dt { color: var(--dim); }
-.res-grid dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
-
 /* ------------------------------------------------------------------ HUD */
 
 #hud { position: fixed; inset: 0; pointer-events: none; }
@@ -609,6 +599,70 @@ kbd {
 .diff-best { color: #ffd76a; font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
 .diff-list button:disabled .diff-best { color: #ff4d6a; }
 
+/* relatório do público (fim da música) */
+.report {
+  padding: 14px 16px 12px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background:
+    radial-gradient(120% 80% at 100% 0%, rgba(255, 46, 136, 0.16), transparent 60%),
+    rgba(255, 255, 255, 0.04);
+}
+.report-song { display: flex; align-items: center; gap: 12px; }
+.report-song .cover { width: 44px; height: 44px; border-radius: 10px; font-size: 16px; }
+.report-song-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.report-song-text strong { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.report-song-text span { font-size: 12px; color: var(--dim); }
+.report-sat { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; margin: 14px 0 10px; }
+.sat-value { display: flex; flex-direction: column; }
+.sat-value b { font-size: 34px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+.sat-value small { color: var(--dim); font-size: 12px; margin-top: 4px; }
+.stars { font-size: 22px; color: #ffd76a; text-shadow: 0 0 10px rgba(255, 215, 106, 0.7); letter-spacing: 2px; white-space: nowrap; }
+.stars span { color: rgba(255, 255, 255, 0.15); text-shadow: none; }
+.report-score {
+  display: flex; align-items: baseline; justify-content: space-between;
+  padding-top: 10px; border-top: 1px solid var(--line);
+}
+.report-score span { color: var(--dim); font-size: 13px; }
+.report-score b { font-size: 20px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.res-record { color: var(--energy); font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-align: right; margin-top: 2px; }
+.res-record:empty { display: none; }
+
+.feed-title { margin: 16px 4px 8px; font-size: 14px; font-weight: 800; }
+.feed-title small { color: var(--dim); font-weight: 500; }
+.feed { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.comment {
+  display: flex; gap: 10px; padding: 10px; border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  animation: comment-in 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(0.6s + var(--i) * 0.35s); /* chegam um a um, depois do celular */
+}
+@keyframes comment-in { from { opacity: 0; transform: translateY(10px); } }
+@media (prefers-reduced-motion: reduce) { .comment { animation: none; } }
+.avatar {
+  --h: 200;
+  flex: none; width: 34px; height: 34px; border-radius: 50%;
+  display: grid; place-items: center;
+  font-size: 12px; font-weight: 800; color: #fff;
+  background: linear-gradient(135deg, hsl(var(--h) 80% 55%), hsl(calc(var(--h) + 60) 70% 30%));
+}
+.comment-body { min-width: 0; flex: 1; }
+.comment-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.comment-head strong { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.comment-head small { color: var(--dim); font-size: 11px; flex: none; }
+.comment p { margin: 3px 0 6px; font-size: 13px; line-height: 1.4; user-select: text; }
+.comment-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; }
+.tag {
+  padding: 2px 8px; border-radius: 999px;
+  color: var(--cyan); background: rgba(24, 224, 255, 0.1);
+  font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.likes { color: var(--pink); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.res-actions { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
+.res-actions .ghost { margin: 0; }
+.res-actions .play { font-size: 15px; letter-spacing: 0.08em; padding: 11px; }
+
 /* configurações */
 .card {
   padding: 14px 16px 16px;
@@ -646,4 +700,41 @@ kbd {
   .diff-list button { padding: 8px 12px; }
   .diff-name { font-size: 14px; }
   .page-foot .play { padding: 11px; font-size: 16px; }
+}
+
+/* ------------------------------------------- fim da música: raios e clarão */
+
+#storm { position: fixed; inset: 0; pointer-events: none; z-index: 50; overflow: hidden; }
+#storm .flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 0%, rgba(220, 240, 255, 0.55), rgba(180, 120, 255, 0.18) 60%, transparent);
+  mix-blend-mode: screen;
+  animation: storm-flash 0.6s ease-out both;
+}
+#storm .bolt { position: absolute; inset: 0; width: 100%; height: 100%; animation: bolt 0.6s linear both; }
+#storm .bolt polyline {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke; /* o SVG estica com a tela; o traço não */
+}
+#storm .bolt .glow { stroke: var(--c); stroke-width: 10px; opacity: 0.45; filter: blur(4px); }
+#storm .bolt .core { stroke: #fff; stroke-width: 3px; filter: drop-shadow(0 0 6px var(--c)); }
+#storm .bolt .branch { stroke-width: 1.5px; }
+#storm .bolt .glow.branch { stroke-width: 6px; }
+/* pisca como raio de verdade: acende, falha, acende de novo e some */
+@keyframes bolt {
+  0% { opacity: 0; }
+  6% { opacity: 1; }
+  16% { opacity: 0.15; }
+  26% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes storm-flash {
+  0% { opacity: 0; }
+  8% { opacity: 1; }
+  18% { opacity: 0.2; }
+  28% { opacity: 0.8; }
+  100% { opacity: 0; }
 }

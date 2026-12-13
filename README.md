@@ -1,7 +1,7 @@
 # Riff Rush
 
 Jogo de ritmo no estilo "guitarra de botões" para o navegador, em **Canvas 2D**, sem bibliotecas.
-As notas vêm de um arquivo **`.chart`** (formato do Clone Hero) e a música vem de um
+As notas vêm de um arquivo **`.chart`** ou **`notes.mid`** (formatos do Clone Hero) e a música vem de um
 **vídeo do YouTube**, exibido acima da pista. O vídeo é o relógio do jogo: as notas seguem o tempo
 dele.
 
@@ -36,7 +36,7 @@ As músicas ficam numa pasta pública, servida junto com o jogo:
 public/
   songs.json                      lista de músicas
   charts/<banda-musica>/
-    notes.chart                   notas (formato do Clone Hero)
+    notes.chart ou notes.mid      notas (formatos do Clone Hero)
     song.ini                      opcional
 ```
 
@@ -78,7 +78,7 @@ ocupa a tela toda.
 | `ano` | opcional |
 | `youtube` | link do vídeo (watch, youtu.be, shorts, music.youtube.com ou só o ID). Precisa ser a mesma versão da música do chart |
 | `inicioNoVideo` | segundo do vídeo em que o tempo 0 do chart acontece (padrão 0). Clipes costumam ter introdução: comece com o segundo em que a música começa e ajuste até as notas baterem. Valores negativos também valem |
-| `chart` | caminho do `.chart`, relativo a `public/` |
+| `chart` | caminho do `.chart` ou `.mid`, relativo a `public/` |
 | `ini` | opcional: caminho do `song.ini` (lê `delay`, `song_length`, `charter`) |
 
 Uma entrada com problema (campo faltando, link inválido, chart que não existe ou não abre) aparece
@@ -91,7 +91,7 @@ vez que a página abre, então basta recarregar depois de editar.
 npm run add-song -- "~/Downloads/Banda - Música (Charter)" --youtube "https://youtu.be/XXXXXXXXXXX" --inicio 12.5
 ```
 
-O script copia o `notes.chart` e o `song.ini` da pasta para `public/charts/<banda-musica>/`, confere se
+O script copia o `notes.mid` ou `notes.chart` (se a pasta tiver os dois, o `.mid`, como no Clone Hero) e o `song.ini` da pasta para `public/charts/<banda-musica>/`, confere se
 o chart abre, e adiciona a música no `songs.json` (ou atualiza, se ela já estiver lá). Nome, banda e
 ano vêm do `song.ini`/chart; para trocar, use `--nome`, `--banda` e `--ano`. Rodar de novo com outro
 `--inicio` só atualiza o ajuste.
@@ -139,6 +139,20 @@ Em celular/tablet aparecem botões na tela.
 | `[<Dificuldade><Instrumento>]` | notas `N 0–4` com sustain, frases de star power `S 2` |
 | `song.ini` | `name`, `artist`, `charter` e `delay` (ms) têm prioridade sobre o `.chart` |
 
+## Formato `notes.mid`
+
+| Parte | Uso |
+|---|---|
+| trilha 0 | mudanças de andamento e de compasso; resolução vem do cabeçalho do MIDI |
+| `EVENTS` | seções da música (`[section …]` ou `[prc_…]`) |
+| `PART GUITAR`, `PART GUITAR COOP`, `PART RHYTHM`, `PART BASS`, `PART KEYS` | notas: Fácil 60–64, Médio 72–76, Difícil 84–88, Expert 96–100; star power 116 |
+| `song.ini` | nome, artista, `charter` e `delay` (o `.mid` não tem esses dados) |
+
+Notas abertas (nota base − 1 com `[ENHANCED_OPENS]`, ou SysEx do Phase Shift) são reconhecidas e
+ignoradas, como no `.chart`. As regras abaixo valem para os dois formatos.
+
+## Regras dos charts
+
 - **Instrumento**: usa a guitarra (`Single`); se não houver, guitarra co-op, guitarra base, baixo ou
   teclado, nessa ordem. Bateria não é suportada.
 - **Dificuldades**: Fácil, Médio, Difícil e Expert correspondem às do chart. As que o arquivo não
@@ -150,7 +164,7 @@ Em celular/tablet aparecem botões na tela.
   última nota da dificuldade jogada. Em trechos longos sem notas aparece "Próxima nota em X s".
 - **Limitações**: o jogo é só de apertar (sem palhetada), então HOPO, notas forçadas e tap são
   tratados como notas normais. Notas abertas não existem aqui e são ignoradas (o menu avisa
-  quantas). Arquivos `notes.mid` ainda não são suportados. Os arquivos de áudio da pasta são
+  quantas). Os arquivos de áudio da pasta são
   ignorados: o som vem só do YouTube.
 
 ## Sincronia
@@ -174,6 +188,7 @@ src/
     engine.js        Web Audio só para o som de erro
   chart/
     parseChart.js    parser do .chart, mapa de andamentos, song.ini
+    parseMid.js      parser do notes.mid (mesmo formato de saída do parseChart)
     chartSong.js     notas e batidas por dificuldade
     library.js       lê o songs.json e baixa o chart de cada música
 public/

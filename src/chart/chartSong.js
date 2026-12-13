@@ -1,4 +1,4 @@
-// Música vinda de um .chart do Clone Hero. Só notas e tempo: o som vem do
+// Música vinda de um .chart ou notes.mid do Clone Hero. Só notas e tempo: o som vem do
 // vídeo do YouTube.
 
 import { CHART_DIFFS, pickInstrument, buildNotes, buildBeats } from './parseChart.js';
@@ -22,7 +22,7 @@ export class ChartSong {
     this.chart = chart;
     this.instrument = pickInstrument(chart);
     if (!this.instrument) {
-      throw new Error('O .chart não tem trilha de guitarra, baixo ou teclado de 5 trastes (bateria não é suportada).');
+      throw new Error('O chart não tem trilha de guitarra, baixo ou teclado de 5 trastes (bateria não é suportada).');
     }
     this.delay = (Number(ini.delay) || 0) / 1000; // song.ini: positivo atrasa as notas
 

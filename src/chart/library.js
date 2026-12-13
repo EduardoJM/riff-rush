@@ -8,10 +8,11 @@
 //     "ano": 1970,                                   (opcional)
 //     "youtube": "https://www.youtube.com/watch?v=…",
 //     "inicioNoVideo": 0.5,                          (s; opcional, padrão 0)
-//     "chart": "charts/black-sabbath-iron-man/notes.chart",
+//     "chart": "charts/black-sabbath-iron-man/notes.chart",   (.chart ou .mid)
 //     "ini": "charts/black-sabbath-iron-man/song.ini" (opcional)
 //   }
 import { parseChart, decodeChartText, parseIni } from './parseChart.js';
+import { parseMid } from './parseMid.js';
 import { ChartSong } from './chartSong.js';
 import { parseYouTubeId } from '../video.js';
 
@@ -25,12 +26,20 @@ async function fetchFile(path) {
   return res;
 }
 
+export const CHART_FILE_RE = /\.(chart|midi?)$/i;
+const isMidPath = (p) => /\.midi?$/i.test(p);
+
+/** Interpreta o conteúdo de um chart, .chart ou .mid, pela extensão do arquivo. */
+export function parseChartFile(buffer, path) {
+  return isMidPath(path) ? parseMid(buffer) : parseChart(decodeChartText(buffer));
+}
+
 /** Confere uma entrada do songs.json; devolve a mensagem de erro ou null. */
 export function validateEntry(e) {
   if (!e || typeof e !== 'object') return 'entrada inválida';
   if (typeof e.nome !== 'string' || !e.nome.trim()) return 'falta "nome"';
   if (typeof e.banda !== 'string' || !e.banda.trim()) return 'falta "banda"';
-  if (typeof e.chart !== 'string' || !/\.chart$/i.test(e.chart)) return '"chart" deve apontar para um arquivo .chart';
+  if (typeof e.chart !== 'string' || !CHART_FILE_RE.test(e.chart)) return '"chart" deve apontar para um arquivo .chart ou .mid';
   if (!parseYouTubeId(e.youtube)) return '"youtube" não é um link do YouTube válido';
   if (e.inicioNoVideo != null && !Number.isFinite(Number(e.inicioNoVideo))) return '"inicioNoVideo" deve ser um número (segundos)';
   if (e.ini != null && typeof e.ini !== 'string') return '"ini" deve ser um caminho';
@@ -77,10 +86,10 @@ export async function fetchLibrary() {
 
 /** Baixa e interpreta o chart de uma música da lista. */
 export async function loadLibrarySong(entry) {
-  const text = decodeChartText(await (await fetchFile(entry.chart)).arrayBuffer());
+  const data = await (await fetchFile(entry.chart)).arrayBuffer();
   const iniText = entry.ini ? await (await fetchFile(entry.ini)).text() : '';
   return new ChartSong({
-    chart: parseChart(text),
+    chart: parseChartFile(data, entry.chart),
     ini: iniText ? parseIni(iniText) : {},
     info: { id: entry.id, title: entry.name, artist: entry.artist, year: entry.year },
   });

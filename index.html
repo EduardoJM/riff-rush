@@ -100,6 +100,35 @@
             </div>
           </div>
 
+          <!-- 3 · relatório do público (fim da música) -->
+          <div class="page" id="pageResults">
+            <header class="app-bar">
+              <button class="icon-btn back" data-back aria-label="Voltar" title="Voltar (Esc)">‹</button>
+              <div class="app-bar-title">Relatório do público</div>
+              <span class="icon-btn-space"></span>
+            </header>
+            <div class="page-body">
+              <div class="report">
+                <div class="report-song">
+                  <div class="cover" id="resCover"></div>
+                  <div class="report-song-text"><strong id="resTitle"></strong><span id="resMeta"></span></div>
+                </div>
+                <div class="report-sat">
+                  <div class="sat-value"><b id="resAcc"></b><small>de satisfação</small></div>
+                  <div class="stars" id="resStars"></div>
+                </div>
+                <div class="report-score"><span>Pontuação</span><b id="resScore"></b></div>
+                <div class="res-record" id="resRecord"></div>
+              </div>
+              <h3 class="feed-title">Comentários da plateia <small id="resCount"></small></h3>
+              <ul class="feed" id="resFeed"></ul>
+            </div>
+            <div class="page-foot res-actions">
+              <button class="ghost" id="menuBtn">Menu</button>
+              <button class="play" id="againBtn">Jogar de novo</button>
+            </div>
+          </div>
+
           <!-- configurações -->
           <div class="page" id="pageSettings">
             <header class="app-bar">
@@ -164,24 +193,8 @@
       </div>
     </section>
 
-    <!-- Resultado -->
-    <section id="results" class="screen hidden">
-      <div class="panel small">
-        <h1 id="resTitle">Resultado</h1>
-        <div class="stars" id="resStars"></div>
-        <div class="res-score" id="resScore"></div>
-        <div class="res-record" id="resRecord"></div>
-        <dl class="res-grid">
-          <dt>Precisão</dt><dd id="resAcc"></dd>
-          <dt>Maior combo</dt><dd id="resCombo"></dd>
-          <dt>Perfeitos</dt><dd id="resPerfect"></dd>
-          <dt>Bons</dt><dd id="resGood"></dd>
-          <dt>Erros</dt><dd id="resMiss"></dd>
-        </dl>
-        <button class="play" id="againBtn">Jogar de novo</button>
-        <button class="ghost" id="menuBtn">Menu</button>
-      </div>
-    </section>
+    <!-- raios e clarão do fim da música (por cima de tudo, sem pegar cliques) -->
+    <div id="storm" aria-hidden="true"></div>
 
     <div id="toast" class="toast hidden"></div>
 

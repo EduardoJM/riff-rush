@@ -37,6 +37,8 @@ class Hud {
       energyHint: $('energyHint'), progress: $('progress'), judgement: $('judgement'),
       countdown: $('countdown'), status: $('videoStatus'),
     };
+    // o que balança junto com os aplausos
+    this.shakeEls = [$('scene'), $('videoWrap'), $('hud')];
   }
   _set(k, v, fn) {
     if (this.c[k] === v) return;
@@ -76,6 +78,16 @@ class Hud {
       this.el.countdown.classList.remove('pop');
       if (v) { void this.el.countdown.offsetWidth; this.el.countdown.classList.add('pop'); }
     });
+  }
+  /** Desloca a tela inteira (pista, vídeo e HUD); 0, 0, 0 volta ao normal. */
+  shake(x, y, deg) {
+    const still = !x && !y && !deg;
+    const tr = still ? '' : `${x.toFixed(2)}px ${y.toFixed(2)}px`;
+    const rot = still ? '' : `${deg.toFixed(3)}deg`;
+    for (const el of this.shakeEls) {
+      el.style.translate = tr; // propriedades separadas: não brigam com `transform` do CSS
+      el.style.rotate = rot;
+    }
   }
   status(text) { this._set('status', text, () => (this.el.status.textContent = text)); }
   judge(text, cls) {
@@ -118,7 +130,7 @@ const currentVideo = () => (entry ? { id: entry.videoId, offset: entry.videoStar
 
 // ----------------------------------------------------------------- telas
 
-const screens = ['menu', 'pause', 'results'];
+const screens = ['menu', 'pause'];
 function show(name) {
   const menuWasHidden = $('menu').classList.contains('hidden');
   for (const s of screens) $(s).classList.toggle('hidden', s !== name);
@@ -167,8 +179,8 @@ function toast(msg, ms = 2500) {
 
 // --------------------------------------------------- menu: páginas do "celular"
 
-const PAGES = { songs: 'pageSongs', diff: 'pageDiff', settings: 'pageSettings' };
-const PAGE_DEPTH = { songs: 0, diff: 1, settings: 1 };
+const PAGES = { songs: 'pageSongs', diff: 'pageDiff', settings: 'pageSettings', results: 'pageResults' };
+const PAGE_DEPTH = { songs: 0, diff: 1, settings: 1, results: 2 };
 let page = 'songs';
 
 /** Mostra uma página do menu; as mais "rasas" ficam à esquerda, as outras à direita. */
@@ -183,12 +195,14 @@ function goTo(name) {
   if (name !== 'settings' && capturing >= 0) { capturing = -1; renderKeys(); }
   // foco no primeiro controle da página, para dar para navegar pelo teclado
   const focus = name === 'diff' ? $('difficulty').querySelector('.selected') || $('playBtn')
+    : name === 'results' ? $('againBtn')
     : name === 'songs' ? $('songList').querySelector('.song.selected, .song') : $('keys').querySelector('button');
   setTimeout(() => focus?.focus({ preventScroll: name !== 'songs' }), 40);
 }
 
 function menuBack() {
-  if (page !== 'songs') goTo('songs');
+  if (page === 'results') goTo('diff');
+  else if (page !== 'songs') goTo('songs');
 }
 
 document.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', menuBack));
@@ -337,6 +351,7 @@ const isTouch = window.matchMedia('(pointer: coarse)').matches;
 function startGame() {
   const vid = currentVideo();
   if (!song || !vid?.id) return;
+  stopCelebration();
   engine.ensure();
   hud.reset();
   game.setup(song, playDiff());
@@ -387,16 +402,217 @@ function showResults(r) {
   const prev = getBest(r.songId, r.diffKey);
   const record = r.score > prev;
   if (record) localStorage.setItem(bestKey(r.songId, r.diffKey), String(r.score));
+  const c = entry ? coverOf(entry) : { hue: 300, initials: '♪' };
+  $('resCover').style.setProperty('--h', c.hue);
+  $('resCover').textContent = c.initials;
   $('resTitle').textContent = song.title;
+  $('resMeta').textContent = [entry?.artist, DIFFICULTIES[r.diffKey].label].filter(Boolean).join(' · ');
+  $('resAcc').textContent = (r.accuracy * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
   $('resStars').innerHTML = '★'.repeat(r.stars) + '<span>' + '★'.repeat(5 - r.stars) + '</span>';
   $('resScore').textContent = r.score.toLocaleString('pt-BR');
   $('resRecord').textContent = record ? 'NOVO RECORDE!' : prev ? `Recorde: ${prev.toLocaleString('pt-BR')}` : '';
-  $('resAcc').textContent = (r.accuracy * 100).toFixed(1) + '%';
-  $('resCombo').textContent = r.maxCombo;
-  $('resPerfect').textContent = r.perfect;
-  $('resGood').textContent = r.good;
-  $('resMiss').textContent = r.miss;
-  show('results');
+  const comments = audienceComments(r, record);
+  $('resCount').textContent = `· ${comments.length}`;
+  $('resFeed').innerHTML = comments.map((cm, i) => {
+    const hue = [...cm.who].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
+    const initials = cm.who.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+    return `<li class="comment" style="--i:${i}">
+      <span class="avatar" style="--h:${hue}">${esc(initials)}</span>
+      <div class="comment-body">
+        <div class="comment-head"><strong>${esc(cm.who)}</strong><small>${i ? `${i} min` : 'agora'}</small></div>
+        <p>${esc(cm.text)}</p>
+        <div class="comment-foot"><span class="tag">${esc(cm.tag)}</span><span class="likes">♥ ${cm.likes.toLocaleString('pt-BR')}</span></div>
+      </div></li>`;
+  }).join('');
+  $('pageResults').querySelector('.page-body').scrollTop = 0;
+  show('menu');
+  refreshMenu();
+  goTo('results');
+  celebrate(r.stars);
+}
+
+// ------------------------------------- fim da música: aplausos, tremor e raios
+
+const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
+let celebration = null; // { stop() } da comemoração em andamento
+
+/**
+ * Comemoração quando o celular abre no fim da música: aplausos, tela
+ * chacoalhando e raios. Mais estrelas = mais forte.
+ */
+function celebrate(stars) {
+  stopCelebration();
+  const power = 0.6 + stars * 0.1; // 0,7 … 1,1
+  engine.playApplause(4);
+  if (REDUCED_MOTION.matches) return;
+
+  const timers = [];
+  let raf = 0;
+  const els = [$('scene'), $('menu')];
+  const t0 = performance.now() / 1000;
+  const DELAY = 0.35, DUR = 2.2; // começa quando o celular chega
+
+  const shakeFrame = () => {
+    const e = performance.now() / 1000 - t0 - DELAY;
+    if (e >= DUR) return clear();
+    if (e >= 0) {
+      // golpe forte no começo, que vai morrendo; frequências altas = chacoalhar
+      const env = Math.min(1, e / 0.08) * (1 - e / DUR) ** 2;
+      const a = 14 * power * env;
+      const w = 2 * Math.PI;
+      const x = a * (Math.sin(w * 7.3 * e) + 0.5 * Math.sin(w * 13.1 * e + 1.7));
+      const y = a * 0.7 * Math.sin(w * 9.7 * e + 0.6);
+      const r = 1.2 * power * env * Math.sin(w * 5.9 * e + 2.1);
+      for (const el of els) {
+        el.style.translate = `${x.toFixed(2)}px ${y.toFixed(2)}px`;
+        el.style.rotate = `${r.toFixed(3)}deg`;
+      }
+    }
+    raf = requestAnimationFrame(shakeFrame);
+  };
+  const clear = () => {
+    cancelAnimationFrame(raf);
+    for (const el of els) el.style.translate = el.style.rotate = '';
+  };
+  raf = requestAnimationFrame(shakeFrame);
+
+  // raios: o primeiro junto com a chegada do celular, depois alguns soltos
+  const strikes = 3 + Math.round(stars * 0.8);
+  for (let i = 0; i < strikes; i++) {
+    const at = i === 0 ? DELAY : DELAY + 0.15 + Math.random() * (DUR + 0.3);
+    timers.push(setTimeout(() => lightning(i === 0 ? 2 : 1 + (Math.random() < 0.35)), at * 1000));
+  }
+
+  celebration = {
+    stop() {
+      timers.forEach(clearTimeout);
+      clear();
+      $('storm').replaceChildren();
+    },
+  };
+}
+
+function stopCelebration() {
+  celebration?.stop();
+  celebration = null;
+  engine.stopApplause();
+}
+
+/** Caminho em zigue-zague de um raio (coordenadas de 0 a 100 na tela). */
+function boltPath(x, y, len, spread) {
+  const pts = [[x, y]];
+  const steps = 9 + Math.floor(Math.random() * 5);
+  for (let i = 1; i <= steps; i++) {
+    x += (Math.random() - 0.5) * spread;
+    y += len / steps;
+    pts.push([x, y]);
+  }
+  return pts;
+}
+const ptsAttr = (pts) => pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+
+/** Um raio (ou mais, ao mesmo tempo) com clarão na tela. */
+function lightning(count = 1) {
+  const storm = $('storm');
+  const wide = innerWidth > 700;
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNS, 'svg');
+  svg.setAttribute('viewBox', '0 0 100 100');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.classList.add('bolt');
+  svg.style.setProperty('--c', Math.random() < 0.5 ? 'var(--cyan)' : 'var(--pink)');
+  for (let k = 0; k < count; k++) {
+    // em tela larga, nas laterais (fora do celular); em tela estreita, em qualquer lugar
+    const side = k % 2 ? 1 : Math.random() < 0.5 ? 0 : 1;
+    const x = wide ? (side ? 70 + Math.random() * 25 : 5 + Math.random() * 25) : 10 + Math.random() * 80;
+    const main = boltPath(x, -2, 55 + Math.random() * 35, 9);
+    const lines = [main];
+    // galhos saindo do raio principal
+    for (let b = 0; b < 2; b++) {
+      const [bx, by] = main[2 + Math.floor(Math.random() * (main.length - 4))];
+      lines.push(boltPath(bx, by, 12 + Math.random() * 18, 7));
+    }
+    lines.forEach((pts, i) => {
+      for (const cls of ['glow', 'core']) {
+        const pl = document.createElementNS(svgNS, 'polyline');
+        pl.setAttribute('points', ptsAttr(pts));
+        pl.setAttribute('class', cls + (i ? ' branch' : ''));
+        svg.append(pl);
+      }
+    });
+  }
+  const flash = document.createElement('div');
+  flash.className = 'flash';
+  storm.append(flash, svg);
+  setTimeout(() => { svg.remove(); flash.remove(); }, 700);
+}
+
+// ------------------------------------------------- comentários da plateia
+
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const pl = (n, one, many) => `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`;
+const AUDIENCE = [
+  'Rafa Distorção', 'Bia do Gargarejo', 'Tio do Air Guitar', 'Jéssica Headbanger', 'Marcão da Grade',
+  'Lu Palhetada', 'Dudu Moshpit', 'Carol Riff', 'Seu Valdir', 'Nina Amplificada', 'Téo Backstage', 'Paty Pogo',
+];
+
+/** Transforma as estatísticas da partida em comentários de quem assistiu. */
+function audienceComments(r, record) {
+  const total = r.total || 1;
+  const list = [];
+  const add = (text, tag) => list.push({ text, tag });
+
+  if (record) {
+    add(pick([
+      'NOVO RECORDE! Eu estava lá, vou contar pros meus netos 🙌',
+      'Melhor apresentação dessa música até hoje. Tá registrado!',
+    ]), `Recorde · ${r.score.toLocaleString('pt-BR')}`);
+  }
+
+  add(pick({
+    5: ['Melhor show da minha vida. Sem exagero.', 'Eu chorei. Meu amigo chorou. O segurança chorou.',
+      'Isso não foi um show, foi uma experiência religiosa 🤘'],
+    4: ['Showzaço! Valeu cada centavo do ingresso.', 'Mandou muito bem, quero ver de novo!',
+      'Saí rouco de tanto cantar junto 🔥'],
+    3: ['Show bom, teve seus momentos.', 'Curti, mas sei que dá pra ir além 👀', 'Foi legal! Ensaia mais um pouquinho e volta.'],
+    2: ['Teve hora que eu não reconheci a música…', 'Pelo menos a bebida tava gelada.', 'Fui ao banheiro e não perdi nada 😬'],
+    1: ['Pedi reembolso.', 'Acho que a banda esqueceu de ensaiar…', 'Meu ouvido ainda tá se recuperando.'],
+  }[r.stars]), `Satisfação · ${(r.accuracy * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`);
+
+  const n = r.maxCombo;
+  add(r.miss === 0 && n === r.total ? `FULL COMBO! ${pl(n, 'nota', 'notas')} seguidas sem errar NENHUMA. Como??`
+    : n >= 100 ? pick([`Aquela sequência de ${n} notas sem errar me deu arrepio 🤯`,
+      `Contei ${n} notas seguidas sem vacilar. Contei mesmo, sou chato.`])
+    : n >= 30 ? `Teve um trecho com ${n} notas certinhas em sequência, a galera foi à loucura!`
+    : `A maior sequência foi de ${pl(n, 'nota', 'notas')}… faltou embalar 😅`,
+  `Maior combo · ${n}`);
+
+  const p = r.perfect;
+  add(p / total >= 0.6 ? pick([`${p} notas cravadas no tempo exato. É um metrônomo humano?`,
+      `Fiquei de olho: ${p} notas PERFEITAS. Respeito.`])
+    : p / total >= 0.3 ? `${pl(p, 'nota perfeita', 'notas perfeitas')}, o resto foi quase lá. Bonito de ver.`
+    : `Só ${pl(p, 'nota', 'notas')} no tempo certinho… o baterista ficou perdido.`,
+  `Perfeitos · ${p}`);
+
+  const g = r.good;
+  add(g === 0 ? 'Nenhuma nota "mais ou menos". Ou cravava, ou cravava.'
+    : g / total >= 0.4 ? `${pl(g, 'nota', 'notas')} um tiquinho fora do tempo, mas o feeling tava lá 🎸`
+    : `${g === 1 ? 'Uma nota meio atrasada' : `Umas ${g} notas meio atrasadas`}, ninguém percebeu. Só eu.`,
+  `Bons · ${g}`);
+
+  const m = r.miss;
+  add(m === 0 ? 'Zero erros. ZERO. Isso foi playback, só pode.'
+    : m / total <= 0.05 ? `Errou só ${pl(m, 'nota', 'notas')}, nem deu pra notar.`
+    : m / total <= 0.2 ? `${pl(m, 'nota ficou', 'notas ficaram')} pelo caminho, mas o show seguiu 💪`
+    : `${pl(m, 'nota errada', 'notas erradas')}… o baixista olhou feio a noite toda.`,
+  `Erros · ${m}`);
+
+  const names = [...AUDIENCE].sort(() => Math.random() - 0.5);
+  return list.map((c, i) => ({
+    ...c,
+    who: names[i % names.length],
+    likes: Math.round((20 + r.stars * r.stars * 30) * (0.4 + Math.random()) * (i === 0 ? 2 : 1)),
+  }));
 }
 
 // ------------------------------------------------------------- chart
@@ -428,8 +644,8 @@ $('playBtn').addEventListener('click', () => {
   capturing = -1;
   phoneOut(startGame);
 });
-$('againBtn').addEventListener('click', startGame);
-$('menuBtn').addEventListener('click', toMenu);
+$('againBtn').addEventListener('click', () => phoneOut(startGame));
+$('menuBtn').addEventListener('click', () => goTo('songs'));
 $('resumeBtn').addEventListener('click', togglePause);
 $('restartBtn').addEventListener('click', startGame);
 $('quitBtn').addEventListener('click', toMenu);
