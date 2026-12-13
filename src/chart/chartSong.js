@@ -15,8 +15,10 @@ export class ChartSong {
    * @param {ReturnType<import('./parseChart.js').parseChart>} o.chart
    * @param {Record<string,string>} [o.ini]  song.ini
    * @param {string} [o.fallbackName]
-   * @param {{id?:string, title?:string, artist?:string, year?:string|number}} [o.info]
-   *   dados da lista de músicas (songs.json), que têm prioridade sobre o chart
+   * @param {{id?:string, title?:string, artist?:string, year?:string|number, skip?:number}} [o.info]
+   *   dados da lista de músicas (songs.json), que têm prioridade sobre o chart.
+   *   skip: segundos a adiantar as notas (e o compasso); as que ficariam antes do zero
+   *   são descartadas. O vídeo não muda
    */
   constructor({ chart, ini = {}, fallbackName, info = {} }) {
     this.chart = chart;
@@ -24,7 +26,9 @@ export class ChartSong {
     if (!this.instrument) {
       throw new Error('O chart não tem trilha de guitarra, baixo ou teclado de 5 trastes (bateria não é suportada).');
     }
-    this.delay = (Number(ini.delay) || 0) / 1000; // song.ini: positivo atrasa as notas
+    this.skip = Math.max(0, Number(info.skip) || 0);
+    // song.ini: positivo atrasa as notas; pularInicio adianta
+    this.delay = (Number(ini.delay) || 0) / 1000 - this.skip;
 
     this.title = info.title || ini.name || chart.meta.Name || fallbackName || 'Sem nome';
     this.artistName = info.artist || ini.artist || chart.meta.Artist || '';
@@ -39,7 +43,7 @@ export class ChartSong {
     const built = this.available.map((d) => [d, this.buildChart(d)]).filter(([, c]) => c.notes.length);
     const first = Math.min(...built.map(([, c]) => c.start));
     const last = Math.max(...built.map(([, c]) => c.end));
-    const iniLength = Number(ini.song_length) / 1000;
+    const iniLength = Number(ini.song_length) / 1000 - this.skip;
     // tamanho da música: o do song.ini, se houver; senão, até a última nota
     const songEnd = iniLength > 0 ? iniLength : last;
     const span = Math.max(1, Math.min(songEnd, last) - first);
@@ -77,7 +81,8 @@ export class ChartSong {
     const res = buildNotes(this.chart, this.instrument.key, CHART_DIFFS[diffKey], this.delay);
     if (!res) throw new Error(`Este chart não tem a dificuldade ${DIFFICULTIES[diffKey].label}.`);
     const lanes = Math.min(5, Math.max(DIFFICULTIES[diffKey].lanes, res.maxFret + 1));
-    const notes = res.notes;
+    // pularInicio: as notas que ficaram antes do zero são descartadas
+    const notes = res.notes.filter((n) => n.time >= 0);
     const start = notes.length ? notes[0].time : 0;
     const end = notes.reduce((m, n) => Math.max(m, n.time + n.dur), 0);
     return (this._charts[diffKey] = { lanes, notes, skippedOpen: res.skippedOpen, start, end });

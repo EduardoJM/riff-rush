@@ -40,6 +40,15 @@
       "youtube": "https://www.youtube.com/watch?v=SwYN7mTi6HM",
       "inicioNoVideo": -1,
       "chart": "charts/van-halen-jump/notes.chart"
+    },
+    {
+      "nome": "Hot For Teacher",
+      "banda": "Van Halen",
+      "ano": 1984,
+      "youtube": "https://www.youtube.com/watch?v=7grUgixqH8I",
+      "inicioNoVideo": 0,
+      "pularInicio": 32,
+      "chart": "charts/van-halen-hot-for-teacher/notes.mid"
     }
   ]
 }

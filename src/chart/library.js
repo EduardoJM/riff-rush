@@ -8,6 +8,7 @@
 //     "ano": 1970,                                   (opcional)
 //     "youtube": "https://www.youtube.com/watch?v=…",
 //     "inicioNoVideo": 0.5,                          (s; opcional, padrão 0)
+//     "pularInicio": 8,                              (s; opcional: adianta as notas esse tanto; o vídeo não muda)
 //     "chart": "charts/black-sabbath-iron-man/notes.chart",   (.chart ou .mid)
 //     "ini": "charts/black-sabbath-iron-man/song.ini" (opcional)
 //   }
@@ -42,6 +43,7 @@ export function validateEntry(e) {
   if (typeof e.chart !== 'string' || !CHART_FILE_RE.test(e.chart)) return '"chart" deve apontar para um arquivo .chart ou .mid';
   if (!parseYouTubeId(e.youtube)) return '"youtube" não é um link do YouTube válido';
   if (e.inicioNoVideo != null && !Number.isFinite(Number(e.inicioNoVideo))) return '"inicioNoVideo" deve ser um número (segundos)';
+  if (e.pularInicio != null && !(Number(e.pularInicio) >= 0)) return '"pularInicio" deve ser um número de segundos (0 ou mais)';
   if (e.ini != null && typeof e.ini !== 'string') return '"ini" deve ser um caminho';
   return null;
 }
@@ -54,6 +56,7 @@ function normalize(e) {
     year: e.ano ?? '',
     videoId: parseYouTubeId(e.youtube),
     videoStart: Number(e.inicioNoVideo) || 0,
+    skip: Number(e.pularInicio) || 0,
     chart: e.chart,
     ini: e.ini || null,
   };
@@ -91,6 +94,6 @@ export async function loadLibrarySong(entry) {
   return new ChartSong({
     chart: parseChartFile(data, entry.chart),
     ini: iniText ? parseIni(iniText) : {},
-    info: { id: entry.id, title: entry.name, artist: entry.artist, year: entry.year },
+    info: { id: entry.id, title: entry.name, artist: entry.artist, year: entry.year, skip: entry.skip },
   });
 }

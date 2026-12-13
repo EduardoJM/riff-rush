@@ -40,8 +40,8 @@ export class Game {
       energy: n.phrase != null,
     }));
     this.beats = song.beats;
-    // a partida acaba um pouco depois da última nota desta dificuldade
-    this.duration = chart.end + 2.5;
+    // a partida acaba 1 s depois do fim da última nota desta dificuldade (inclui notas longas)
+    this.duration = chart.end + 1;
     this.speed = this.diff.speed;
 
     this.phrases = new Map();

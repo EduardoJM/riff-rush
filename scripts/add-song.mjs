@@ -101,6 +101,8 @@ if (iniFile) fs.writeFileSync(path.join(out, 'song.ini'), iniText);
 
 // mesma pasta = mesma música (mesmo que o chart tenha mudado de .chart para .mid)
 const i = data.songs.findIndex((s) => s.chart === entry.chart || s.chart?.startsWith(`charts/${folder}/`));
+// ajustes feitos à mão no songs.json que o script não conhece continuam valendo
+if (i >= 0 && data.songs[i].pularInicio != null) entry.pularInicio = data.songs[i].pularInicio;
 if (i >= 0) data.songs[i] = entry;
 else data.songs.push(entry);
 fs.writeFileSync(SONGS_JSON, JSON.stringify(data, null, 2) + '\n');

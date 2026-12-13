@@ -65,6 +65,7 @@ ocupa a tela toda.
       "ano": 1970,
       "youtube": "https://www.youtube.com/watch?v=XXXXXXXXXXX",
       "inicioNoVideo": 12.5,
+      "pularInicio": 8,
       "chart": "charts/banda-nome-da-musica/notes.chart",
       "ini": "charts/banda-nome-da-musica/song.ini"
     }
@@ -78,6 +79,7 @@ ocupa a tela toda.
 | `ano` | opcional |
 | `youtube` | link do vídeo (watch, youtu.be, shorts, music.youtube.com ou só o ID). Precisa ser a mesma versão da música do chart |
 | `inicioNoVideo` | segundo do vídeo em que o tempo 0 do chart acontece (padrão 0). Clipes costumam ter introdução: comece com o segundo em que a música começa e ajuste até as notas baterem. Valores negativos também valem |
+| `pularInicio` | opcional: segundos a adiantar as notas (padrão 0). Com `32`, uma nota que estava em 35 s passa a cair em 3 s; as que ficariam antes do 0 são descartadas. O vídeo não muda: continua começando em `inicioNoVideo` |
 | `chart` | caminho do `.chart` ou `.mid`, relativo a `public/` |
 | `ini` | opcional: caminho do `song.ini` (lê `delay`, `song_length`, `charter`) |
 
