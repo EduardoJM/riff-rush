@@ -49,6 +49,23 @@
       "inicioNoVideo": 0,
       "pularInicio": 32,
       "chart": "charts/van-halen-hot-for-teacher/notes.mid"
+    },
+    {
+      "nome": "We Are The Champions",
+      "banda": "Queen",
+      "ano": 1977,
+      "youtube": "https://www.youtube.com/watch?v=04854XqcfCY",
+      "inicioNoVideo": 0,
+      "pularInicio": 19,
+      "chart": "charts/queen-we-are-the-champions/notes.mid"
+    },
+    {
+      "nome": "Rainbow In The Dark",
+      "banda": "Dio",
+      "ano": 1983,
+      "youtube": "https://www.youtube.com/watch?v=PrBUjXaRSUQ",
+      "inicioNoVideo": -2.0,
+      "chart": "charts/dio-rainbow-in-the-dark/notes.mid"
     }
   ]
 }

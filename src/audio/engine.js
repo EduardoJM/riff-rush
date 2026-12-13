@@ -123,6 +123,179 @@ export class AudioEngine {
     this._applauseNow = null;
   }
 
+  /** Buffer de ruído branco reaproveitado pelos efeitos (1,5 s). */
+  _whiteNoise() {
+    const ctx = this.ctx;
+    if (!this._longNoise) {
+      const len = Math.floor(ctx.sampleRate * 1.5);
+      this._longNoise = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = this._longNoise.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    }
+    return this._longNoise;
+  }
+
+  /**
+   * Raio: estalo elétrico seco (ruído agudo picotado) seguido de um
+   * estrondo grave curto. Curto o bastante para não brigar com a música.
+   */
+  playThunder() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const noise = this._whiteNoise();
+    const out = ctx.createGain();
+    out.gain.value = 1.4;
+    out.connect(this.sfx);
+
+    // estalo: 3–5 rajadas agudas bem curtas, como o raio tremulando
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 1800;
+    const crack = ctx.createGain();
+    crack.gain.setValueAtTime(0, t);
+    let at = t;
+    const n = 3 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < n; i++) {
+      const peak = (i === 0 ? 1 : 0.4 + Math.random() * 0.5) * (1 - i / (n + 1));
+      crack.gain.setValueAtTime(peak, at);
+      crack.gain.exponentialRampToValueAtTime(0.001, at + 0.035);
+      at += 0.04 + Math.random() * 0.05;
+    }
+    const cs = ctx.createBufferSource();
+    cs.buffer = noise;
+    cs.connect(hp).connect(crack).connect(out);
+    cs.start(t, Math.random() * 0.5);
+    cs.stop(at + 0.05);
+
+    // estalo tonal: um "zap" descendente
+    const o = ctx.createOscillator();
+    const og = ctx.createGain();
+    o.type = 'square';
+    o.frequency.setValueAtTime(2400, t);
+    o.frequency.exponentialRampToValueAtTime(180, t + 0.12);
+    og.gain.setValueAtTime(0.18, t);
+    og.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+    o.connect(og).connect(out);
+    o.start(t);
+    o.stop(t + 0.13);
+
+    // estrondo: ruído grave, sobe rápido e some em ~1 s
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(900, t);
+    lp.frequency.exponentialRampToValueAtTime(120, t + 1);
+    const rumble = ctx.createGain();
+    rumble.gain.setValueAtTime(0.001, t);
+    rumble.gain.exponentialRampToValueAtTime(1.3, t + 0.04);
+    rumble.gain.exponentialRampToValueAtTime(0.001, t + 1.1);
+    const rs = ctx.createBufferSource();
+    rs.buffer = noise;
+    rs.connect(lp).connect(rumble).connect(out);
+    rs.start(t, Math.random() * 0.3);
+    rs.stop(t + 1.15);
+  }
+
+  /** Curva de saturação suave (tanh) para o WaveShaper. */
+  _softClip(k) {
+    const n = 1024, c = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const x = (i / (n - 1)) * 2 - 1;
+      c[i] = Math.tanh(k * x) / Math.tanh(k);
+    }
+    return c;
+  }
+
+  /** Buffer de estalos esparsos (amplificador "fritando"), em loop. */
+  _crackleBuffer() {
+    const ctx = this.ctx;
+    if (!this._crackle) {
+      const len = Math.floor(ctx.sampleRate * 2);
+      this._crackle = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = this._crackle.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        if (Math.random() < 0.0006) {
+          const amp = (0.3 + Math.random() * 0.7) * (Math.random() < 0.5 ? -1 : 1);
+          const w = 20 + Math.floor(Math.random() * 60);
+          for (let j = 0; j < w && i + j < len; j++) d[i + j] += amp * Math.exp(-j / (w * 0.25)) * (Math.random() * 2 - 1);
+        }
+      }
+    }
+    return this._crackle;
+  }
+
+  /**
+   * Distorção leve enquanto a energia está ativa: zumbido de amplificador
+   * saturado + chiado de fuzz + estalos. Não tem nota definida, para não
+   * desafinar com a música. Chamar a cada quadro é seguro (só age na troca).
+   */
+  setEnergyFx(on) {
+    const ctx = this.ctx;
+    if (!ctx || on === !!this._energyFx) return;
+    const t = ctx.currentTime;
+
+    if (!on) {
+      const fx = this._energyFx;
+      this._energyFx = null;
+      fx.out.gain.cancelScheduledValues(t);
+      fx.out.gain.setValueAtTime(fx.out.gain.value, t);
+      fx.out.gain.linearRampToValueAtTime(0, t + 0.4);
+      for (const src of fx.sources) src.stop(t + 0.45);
+      return;
+    }
+
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(0, t);
+    out.gain.linearRampToValueAtTime(0.3, t + 0.25);
+    out.connect(this.sfx);
+
+    const shaper = ctx.createWaveShaper();
+    shaper.curve = this._softClip(5);
+    shaper.oversample = '2x';
+    const tone = ctx.createBiquadFilter();   // tira o agudo áspero do clip
+    tone.type = 'lowpass';
+    tone.frequency.value = 1600;
+    tone.Q.value = 0.8;
+    shaper.connect(tone).connect(out);
+
+    // zumbido elétrico grave (60 Hz + harmônicos), saturado
+    const hum = ctx.createOscillator();
+    hum.type = 'sawtooth';
+    hum.frequency.value = 60;
+    const humG = ctx.createGain();
+    humG.gain.value = 0.35;
+    hum.connect(humG).connect(shaper);
+
+    // chiado de fuzz: ruído em banda média, com o filtro "respirando" devagar
+    const fuzz = ctx.createBufferSource();
+    fuzz.buffer = this._whiteNoise();
+    fuzz.loop = true;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 1100;
+    bp.Q.value = 0.9;
+    const fuzzG = ctx.createGain();
+    fuzzG.gain.value = 0.22;
+    fuzz.connect(bp).connect(fuzzG).connect(shaper);
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 0.35;
+    const lfoG = ctx.createGain();
+    lfoG.gain.value = 500;
+    lfo.connect(lfoG).connect(bp.frequency);
+
+    // estalos esparsos, também passando pela saturação
+    const crk = ctx.createBufferSource();
+    crk.buffer = this._crackleBuffer();
+    crk.loop = true;
+    const crkG = ctx.createGain();
+    crkG.gain.value = 0.7;
+    crk.connect(crkG).connect(shaper);
+
+    const sources = [hum, fuzz, lfo, crk];
+    for (const src of sources) src.start(t);
+    this._energyFx = { out, sources };
+  }
+
   /** Som de "erro" quando o jogador aperta a pista errada. */
   playMiss() {
     const ctx = this.ctx;

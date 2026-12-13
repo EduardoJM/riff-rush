@@ -81,6 +81,7 @@ export class Game {
     this.clock = null;
     this.running = false;
     this.paused = false;
+    this.engine.setEnergyFx(false);
     this._stopShake();
   }
 
@@ -94,6 +95,7 @@ export class Game {
     this.paused = true;
     for (let i = 0; i < this.lanes; i++) this.release(i);
     this.clock.pause();
+    this.engine.setEnergyFx(false);
     this._stopShake();
   }
 
@@ -156,6 +158,7 @@ export class Game {
     this.energyActive = true;
     this.stage.energyBurst();
     this.hud.judge('ENERGIA!', 'energy');
+    this._applause(1); // plateia vibra junto
   }
 
   // -------------------------------------------------------- julgamento
@@ -209,6 +212,9 @@ export class Game {
       if (p.hit === p.total && !p.failed) {
         this.energy = Math.min(1, this.energy + ENERGY_PER_PHRASE);
         this.hud.judge('+ ENERGIA', 'energy');
+        this.stage.lightning();
+        this.engine.playThunder();
+        this.hud.energyZap();
       }
     }
   }
@@ -275,6 +281,9 @@ export class Game {
       }
     }
 
+    // distorção leve enquanto a energia está ligada (some se o vídeo travar)
+    this.engine.setEnergyFx(this.energyActive && !this.clock.waiting);
+
     this._updateShake();
 
     // HUD
@@ -306,6 +315,7 @@ export class Game {
 
   _finish() {
     this.running = false;
+    this.engine.setEnergyFx(false);
     this._stopShake();
     this.clock.stop();
     const total = this.notes.length;

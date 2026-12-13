@@ -177,6 +177,18 @@ kbd {
 .energy-bar.ready { box-shadow: 0 0 14px var(--energy); animation: blink 0.8s infinite alternate; }
 .energy-bar.active .energy-fill { background: linear-gradient(90deg, #fff, var(--energy)); }
 @keyframes blink { to { border-color: #fff; } }
+.energy-bar { position: relative; }
+.energy-bar.zap { animation: zap 0.45s ease-out; }
+.energy-bar.zap .energy-fill { animation: zap-fill 0.45s steps(1, end); }
+@keyframes zap {
+  0%, 30%, 60% { border-color: #fff; box-shadow: 0 0 22px var(--energy), 0 0 6px #fff; transform: scale(1.08); }
+  15%, 45% { box-shadow: 0 0 6px var(--energy); transform: scale(1.02); }
+  100% { transform: none; }
+}
+@keyframes zap-fill {
+  0%, 30%, 60% { background: #fff; }
+  15%, 45%, 100% { background: linear-gradient(90deg, #2a8cff, var(--energy)); }
+}
 .energy-hint { font-size: 12px; color: var(--energy); letter-spacing: 0.15em; opacity: 0; transition: opacity 0.2s; }
 .energy-hint.show { opacity: 1; }
 

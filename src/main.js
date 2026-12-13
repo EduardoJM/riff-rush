@@ -71,6 +71,15 @@ class Hud {
       this.el.energyHint.classList.toggle('show', ready);
     });
   }
+  /** Flash elétrico na barra de energia quando ela sobe. */
+  energyZap() {
+    const bar = this.el.energy.parentElement;
+    bar.classList.remove('zap');
+    void bar.offsetWidth;
+    bar.classList.add('zap');
+    clearTimeout(this.zapTimer);
+    this.zapTimer = setTimeout(() => bar.classList.remove('zap'), 460);
+  }
   progress(p) { this._set('progress', Math.round(p * 500), () => (this.el.progress.style.width = Math.min(100, p * 100) + '%')); }
   countdown(v) {
     this._set('countdown', v, () => {

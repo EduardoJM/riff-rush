@@ -26,6 +26,40 @@ const LANE_RGB = LANE_CSS.map(hexToRgb);
 const ENERGY_RGB = hexToRgb(ENERGY);
 const MULT_RGB = MULT_CSS.map(hexToRgb);
 
+/** Caminho em zigue-zague de (x0,y0) a (x1,y1), preso nas duas pontas. */
+function zigzag(x0, y0, x1, y1, rough) {
+  const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len, ny = dx / len;
+  const n = Math.max(5, Math.round(len / 22));
+  const pts = [[x0, y0]];
+  let off = 0;
+  for (let i = 1; i < n; i++) {
+    const k = i / n;
+    off = off * 0.6 + (Math.random() - 0.5) * rough * len * 0.12;
+    const o = off * Math.sqrt(Math.sin(Math.PI * k));
+    pts.push([x0 + dx * k + nx * o, y0 + dy * k + ny * o]);
+  }
+  pts.push([x1, y1]);
+  return pts;
+}
+
+/** Um raio: tronco principal + algumas ramificações mais finas. */
+function boltPaths(x0, y0, x1, y1) {
+  const main = zigzag(x0, y0, x1, y1, 1);
+  const paths = [{ pts: main, w: 1 }];
+  const len = Math.hypot(x1 - x0, y1 - y0);
+  const branches = 2 + (Math.random() * 3 | 0);
+  for (let b = 0; b < branches; b++) {
+    const i = 1 + ((0.15 + Math.random() * 0.55) * (main.length - 2) | 0);
+    const [bx, by] = main[i];
+    const [px, py] = main[i - 1];
+    const ang = Math.atan2(by - py, bx - px) + (Math.random() < 0.5 ? -1 : 1) * (0.4 + Math.random() * 0.6);
+    const bl = len * (0.12 + Math.random() * 0.22);
+    paths.push({ pts: zigzag(bx, by, bx + Math.cos(ang) * bl, by + Math.sin(ang) * bl, 1.3), w: 0.45 });
+  }
+  return paths;
+}
+
 function lowerBound(arr, t) {
   let lo = 0, hi = arr.length;
   while (lo < hi) {
@@ -49,6 +83,8 @@ export class Stage {
     this.sparkTimers = [0, 0, 0, 0, 0];
     this.railRgb = [...MULT_RGB[1]];
     this.energyMix = 0;
+    this.bolts = [];
+    this.boltFlash = 0;
     this.videoMode = false;
     this.stars = Array.from({ length: 240 }, () => ({
       x: Math.random(), y: Math.random(), r: 0.4 + Math.random() * 1.2, tw: Math.random() * 6,
@@ -114,6 +150,8 @@ export class Stage {
     this.pressed = new Array(lanes).fill(false);
     this.flash = new Array(lanes).fill(0);
     this.particles = [];
+    this.bolts = [];
+    this.boltFlash = 0;
   }
 
   resetNotes() {}
@@ -181,6 +219,77 @@ export class Stage {
 
   missEffect() {
     this.shake = Math.max(this.shake, 0.06);
+  }
+
+  /** Raios caindo do céu nos trilhos da pista (energia ganha). */
+  lightning() {
+    const half = (this.lanes * LANE_W + 0.3) / 2;
+    const targets = [this.proj(-half, 0), this.proj(half, 0)];
+    if (Math.random() < 0.5) targets.push(this.proj((Math.random() - 0.5) * half, 0));
+    for (const p of targets) {
+      const sx = p.x + (Math.random() - 0.5) * this.W * 0.35;
+      const sy = -20 - Math.random() * 40;
+      const life = 0.32 + Math.random() * 0.12;
+      this.bolts.push({ sx, sy, ex: p.x, ey: p.y, life, max: life, regen: 0, paths: null });
+      this._sparksAt(p.x, p.y, ENERGY_RGB, 22, 1.5, 0.6, 0.06);
+    }
+    this.boltFlash = 1;
+    this.railRgb = [255, 255, 255];
+    this.shake = Math.max(this.shake, 0.12);
+  }
+
+  _sparksAt(x, y, rgb, count, speed, life, size) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = (0.4 + Math.random()) * speed * this.P;
+      this.particles.push({
+        x, y,
+        vx: Math.cos(a) * s,
+        vy: -(1 + Math.random() * 2.5) * speed * this.P,
+        life, max: life, rgb, size: size * this.P * (0.6 + Math.random() * 0.6),
+      });
+    }
+  }
+
+  _drawLightning(dt) {
+    const g = this.ctx;
+    if (this.boltFlash > 0) {
+      g.fillStyle = rgba(ENERGY_RGB, 0.16 * this.boltFlash * this.boltFlash);
+      g.fillRect(-20, -20, this.W + 40, this.H + 40);
+      this.boltFlash = Math.max(0, this.boltFlash - dt * 5);
+    }
+    if (!this.bolts.length) return;
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    let w = 0;
+    for (const b of this.bolts) {
+      b.life -= dt;
+      if (b.life <= 0) continue;
+      // redesenha o caminho de tempos em tempos: o raio "tremula"
+      b.regen -= dt;
+      if (b.regen <= 0 || !b.paths) {
+        b.paths = boltPaths(b.sx, b.sy, b.ex, b.ey);
+        b.regen = 0.05 + Math.random() * 0.04;
+      }
+      const k = b.life / b.max;
+      const a = k * (0.55 + 0.45 * Math.random());
+      const base = Math.max(1.5, this.P * 0.035);
+      for (const { pts, w: pw } of b.paths) {
+        g.beginPath();
+        g.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
+        for (const [lw, col, al] of [[6, ENERGY_RGB, 0.1], [2.6, ENERGY_RGB, 0.35], [1, [255, 255, 255], 0.95]]) {
+          g.strokeStyle = rgba(col, a * al);
+          g.lineWidth = base * lw * pw;
+          g.stroke();
+        }
+      }
+      this.bolts[w++] = b;
+    }
+    this.bolts.length = w;
+    g.restore();
   }
 
   energyBurst() {
@@ -588,5 +697,6 @@ export class Stage {
     this._drawTargets(pulse, dt);
     this._drawNotes(v);
     this._drawParticles(dt);
+    this._drawLightning(dt);
   }
 }
