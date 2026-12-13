@@ -69,7 +69,9 @@ ocupa a tela toda.
       "inicioNoVideo": 12.5,
       "pularInicio": 8,
       "chart": "charts/banda-nome-da-musica/notes.chart",
-      "ini": "charts/banda-nome-da-musica/song.ini"
+      "ini": "charts/banda-nome-da-musica/song.ini",
+      "cover": "charts/banda-nome-da-musica/album.jpg",
+      "charter": "Nome de quem fez as notas"
     }
   ]
 }
@@ -84,6 +86,8 @@ ocupa a tela toda.
 | `pularInicio` | opcional: segundos a adiantar as notas (padrão 0). Com `32`, uma nota que estava em 35 s passa a cair em 3 s; as que ficariam antes do 0 são descartadas. O vídeo não muda: continua começando em `inicioNoVideo` |
 | `chart` | caminho do `.chart` ou `.mid`, relativo a `public/` |
 | `ini` | opcional: caminho do `song.ini` (lê `delay`, `song_length`, `charter`) |
+| `charter` | opcional: quem fez as notas do chart. Aparece na tela de dificuldade; se faltar, usa o `charter` do `song.ini` ou do `.chart` |
+| `cover` | opcional: caminho da capa do álbum, relativo a `public/`. Aparece na lista de músicas no lugar das iniciais |
 
 Uma entrada com problema (campo faltando, link inválido, chart que não existe ou não abre) aparece
 na lista em vermelho, com o motivo, e não impede as outras de funcionar. O `songs.json` é lido a cada

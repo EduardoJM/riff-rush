@@ -16,6 +16,8 @@ export interface SongInfo {
   title?: string;
   artist?: string;
   year?: string | number;
+  /** quem fez as notas (tem prioridade sobre o chart/song.ini) */
+  charter?: string;
   /**
    * Segundos a adiantar as notas (e o compasso); as que ficariam antes do
    * zero são descartadas. O vídeo não muda.
@@ -80,7 +82,7 @@ export class ChartSong {
     this.title = info.title || ini.name || chart.meta.Name || fallbackName || 'Sem nome';
     this.artistName = info.artist || ini.artist || chart.meta.Artist || '';
     this.year = info.year || ini.year || '';
-    this.charter = ini.charter || ini.frets || chart.meta.Charter || '';
+    this.charter = info.charter || ini.charter || ini.frets || chart.meta.Charter || '';
     this.id = info.id || `chart:${this.artistName} - ${this.title}`;
 
     const track = chart.tracks[this.instrument.key] ?? {};

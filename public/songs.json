@@ -6,7 +6,9 @@
       "ano": 1970,
       "youtube": "https://www.youtube.com/watch?v=b3-QqGVt-tM",
       "inicioNoVideo": -2,
-      "chart": "charts/black-sabbath-iron-man/notes.chart"
+      "chart": "charts/black-sabbath-iron-man/notes.chart",
+      "charter": "SucreMondes",
+      "cover": "charts/black-sabbath-iron-man/album.jpg"
     },
     {
       "nome": "Smooth Criminal",
@@ -14,7 +16,9 @@
       "ano": 1988,
       "youtube": "https://www.youtube.com/watch?v=XzNWRmqibNE",
       "inicioNoVideo": -1,
-      "chart": "charts/michael-jackson-smooth-criminal/notes.chart"
+      "chart": "charts/michael-jackson-smooth-criminal/notes.chart",
+      "charter": "OHM",
+      "cover": "charts/michael-jackson-smooth-criminal/album.jpg"
     },
     {
       "nome": "Stairway To Heaven",
@@ -23,7 +27,8 @@
       "youtube": "https://www.youtube.com/watch?v=QkF3oxziUI4",
       "inicioNoVideo": -0.4,
       "chart": "charts/led-zeppelin-stairway-to-heaven/notes.chart",
-      "ini": "charts/led-zeppelin-stairway-to-heaven/song.ini"
+      "charter": "4EverfreeBrony",
+      "cover": "charts/led-zeppelin-stairway-to-heaven/album.jpg"
     },
     {
       "nome": "We Will Rock You",
@@ -31,7 +36,8 @@
       "ano": 1977,
       "youtube": "https://www.youtube.com/watch?v=-tJYN-eG1zk",
       "inicioNoVideo": 0.5,
-      "chart": "charts/queen-we-will-rock-you/notes.mid"
+      "chart": "charts/queen-we-will-rock-you/notes.mid",
+      "cover": "charts/queen-we-will-rock-you/album.jpg"
     },
     {
       "nome": "Jump",
@@ -39,7 +45,9 @@
       "ano": 1984,
       "youtube": "https://www.youtube.com/watch?v=SwYN7mTi6HM",
       "inicioNoVideo": -1,
-      "chart": "charts/van-halen-jump/notes.chart"
+      "chart": "charts/van-halen-jump/notes.chart",
+      "charter": "Peddy",
+      "cover": "charts/van-halen-jump/album.jpg"
     },
     {
       "nome": "Hot For Teacher",
@@ -48,7 +56,8 @@
       "youtube": "https://www.youtube.com/watch?v=7grUgixqH8I",
       "inicioNoVideo": 0,
       "pularInicio": 32,
-      "chart": "charts/van-halen-hot-for-teacher/notes.mid"
+      "chart": "charts/van-halen-hot-for-teacher/notes.mid",
+      "cover": "charts/van-halen-hot-for-teacher/album.jpg"
     },
     {
       "nome": "We Are The Champions",
@@ -57,7 +66,8 @@
       "youtube": "https://www.youtube.com/watch?v=04854XqcfCY",
       "inicioNoVideo": 0,
       "pularInicio": 19,
-      "chart": "charts/queen-we-are-the-champions/notes.mid"
+      "chart": "charts/queen-we-are-the-champions/notes.mid",
+      "cover": "charts/queen-we-are-the-champions/album.jpg"
     },
     {
       "nome": "Rainbow In The Dark",
@@ -65,7 +75,8 @@
       "ano": 1983,
       "youtube": "https://www.youtube.com/watch?v=PrBUjXaRSUQ",
       "inicioNoVideo": -2.0,
-      "chart": "charts/dio-rainbow-in-the-dark/notes.mid"
+      "chart": "charts/dio-rainbow-in-the-dark/notes.mid",
+      "cover": "charts/dio-rainbow-in-the-dark/album.jpg"
     },
     {
       "nome": "Balls To The Wall",
@@ -73,7 +84,8 @@
       "ano": 1983,
       "youtube": "https://www.youtube.com/watch?v=97r0CiCAKXw",
       "inicioNoVideo": -4.0,
-      "chart": "charts/accept-balls-to-the-wall/notes.mid"
+      "chart": "charts/accept-balls-to-the-wall/notes.mid",
+      "cover": "charts/accept-balls-to-the-wall/album.jpg"
     }
   ]
 }

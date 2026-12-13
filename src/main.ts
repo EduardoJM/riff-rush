@@ -319,6 +319,30 @@ function coverOf(e: { name: string; artist: string }): { hue: number; initials: 
   return { hue: h % 360, initials };
 }
 
+/** <img> da capa do álbum, se a música tiver uma no songs.json. */
+function coverImg(e: LibraryEntry): string {
+  return isPlayable(e) && e.coverUrl
+    ? `<img class="cover-img" src="${esc(e.coverUrl)}" alt="" loading="lazy" decoding="async">`
+    : '';
+}
+
+/** Preenche um elemento .cover: iniciais e, se a música tiver, a capa do álbum por cima. */
+function fillCover(el: HTMLElement, e: LibraryEntry | null): void {
+  const c = e ? coverOf(e) : { hue: 300, initials: '♪' };
+  el.style.setProperty('--h', String(c.hue));
+  el.textContent = c.initials;
+  if (e && isPlayable(e) && e.coverUrl) {
+    const img = document.createElement('img');
+    img.className = 'cover-img';
+    img.alt = '';
+    img.decoding = 'async';
+    // capa que não carregou: tira a imagem e ficam as iniciais por baixo
+    img.addEventListener('error', () => img.remove(), { once: true });
+    img.src = e.coverUrl;
+    el.append(img);
+  }
+}
+
 function refreshMenu(): void {
   renderSongList();
   renderDiffPage();
@@ -337,10 +361,14 @@ function renderSongList(): void {
     const sub = s instanceof Error ? s.message : [e.artist, isPlayable(e) && e.year].filter(Boolean).join(' · ');
     const cls = ['song', entry?.id === e.id && 'selected', s instanceof Error && 'broken'].filter(Boolean).join(' ');
     return `<button class="${cls}" data-id="${esc(e.id)}">
-      <span class="cover" style="--h:${c.hue}">${esc(c.initials)}</span>
+      <span class="cover" style="--h:${c.hue}">${esc(c.initials)}${coverImg(e)}</span>
       <span class="song-text"><strong>${esc(e.name)}</strong><span>${esc(sub)}</span></span>
       <span class="song-chev" aria-hidden="true">›</span></button>`;
   }).join('');
+  // capa que não carregou: tira a imagem e ficam as iniciais por baixo
+  for (const img of $('songList').querySelectorAll('img.cover-img')) {
+    img.addEventListener('error', () => img.remove(), { once: true });
+  }
 }
 
 function renderDiffPage(): void {
@@ -348,13 +376,15 @@ function renderDiffPage(): void {
     return;
   }
   const loaded = song;
-  const c = coverOf(entry);
-  $('heroCover').style.setProperty('--h', String(c.hue));
-  $('heroCover').textContent = c.initials;
+  fillCover($('heroCover'), entry);
   $('heroTitle').textContent = entry.name;
   $('heroArtist').textContent = [entry.artist, isPlayable(entry) && entry.year].filter(Boolean).join(' · ');
   const cached = songCache.get(entry.id);
   const err = cached instanceof Error ? cached : null;
+  // criador das notas: do songs.json ou, com o chart carregado, do próprio chart
+  const charter = (loaded?.charter || (isPlayable(entry) && entry.charter) || '').trim();
+  $('heroCharter').textContent = charter ? `Notas por ${charter}` : '';
+  $('heroCharter').hidden = !charter || !!err;
   $('heroMeta').textContent = err ? err.message
     : loaded ? `${loaded.instrument.label} · ${fmtTime(loaded.length)} · ${Math.round(loaded.bpm)} BPM`
     : 'Carregando chart…';
@@ -522,9 +552,7 @@ function showResults(r: GameResult): void {
   if (record) {
     localStorage.setItem(bestKey(r.songId, r.diffKey), String(r.score));
   }
-  const c = entry ? coverOf(entry) : { hue: 300, initials: '♪' };
-  $('resCover').style.setProperty('--h', String(c.hue));
-  $('resCover').textContent = c.initials;
+  fillCover($('resCover'), entry);
   $('resTitle').textContent = song?.title ?? '';
   $('resMeta').textContent = [entry?.artist, DIFFICULTIES[r.diffKey].label].filter(Boolean).join(' · ');
   $('resAcc').textContent = (r.accuracy * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';

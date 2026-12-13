@@ -10,7 +10,9 @@
 //     "inicioNoVideo": 0.5,                          (s; opcional, padrão 0)
 //     "pularInicio": 8,                              (s; opcional: adianta as notas esse tanto; o vídeo não muda)
 //     "chart": "charts/black-sabbath-iron-man/notes.chart",   (.chart ou .mid)
-//     "ini": "charts/black-sabbath-iron-man/song.ini" (opcional)
+//     "ini": "charts/black-sabbath-iron-man/song.ini", (opcional)
+//     "cover": "charts/black-sabbath-iron-man/album.jpg", (opcional: capa do álbum)
+//     "charter": "SucreMondes"                       (opcional: quem fez as notas)
 //   }
 import { parseChart, decodeChartText, parseIni, type ParsedChart } from './parseChart.ts';
 import { parseMid } from './parseMid.ts';
@@ -27,6 +29,8 @@ interface SongJsonEntry {
   pularInicio?: number | string;
   chart: string;
   ini?: string;
+  cover?: string;
+  charter?: string;
 }
 
 /** Música da lista, pronta para o menu. */
@@ -44,6 +48,10 @@ export interface LibrarySong {
   chart: string;
   /** caminho do song.ini, relativo a public/ */
   ini: string | null;
+  /** URL da capa do álbum, pronta para um <img>; null se não tiver */
+  coverUrl: string | null;
+  /** quem fez as notas; se vazio, vale o que estiver no chart/song.ini */
+  charter: string;
   error?: undefined;
 }
 
@@ -109,6 +117,12 @@ export function validateEntry(entry: unknown): string | null {
   if (e.ini != null && typeof e.ini !== 'string') {
     return '"ini" deve ser um caminho';
   }
+  if (e.cover != null && typeof e.cover !== 'string') {
+    return '"cover" deve ser um caminho';
+  }
+  if (e.charter != null && typeof e.charter !== 'string') {
+    return '"charter" deve ser um texto';
+  }
   return null;
 }
 
@@ -123,6 +137,8 @@ function normalize(e: SongJsonEntry): LibrarySong {
     skip: Number(e.pularInicio) || 0,
     chart: e.chart,
     ini: e.ini || null,
+    charter: e.charter?.trim() ?? '',
+    coverUrl: e.cover ? BASE + e.cover.replace(/^\/+/, '') : null,
   };
 }
 
@@ -164,6 +180,8 @@ export async function loadLibrarySong(entry: LibrarySong): Promise<ChartSong> {
   return new ChartSong({
     chart: parseChartFile(data, entry.chart),
     ini: iniText ? parseIni(iniText) : {},
-    info: { id: entry.id, title: entry.name, artist: entry.artist, year: entry.year, skip: entry.skip },
+    info: {
+      id: entry.id, title: entry.name, artist: entry.artist, year: entry.year, skip: entry.skip, charter: entry.charter,
+    },
   });
 }
