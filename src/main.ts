@@ -628,16 +628,16 @@ function stopCelebration(): void {
 
 /** Caminho em zigue-zague de um raio (coordenadas de 0 a 100 na tela). */
 function boltPath(x: number, y: number, len: number, spread: number): Point[] {
-  const pts: Point[] = [[x, y]];
+  const pts: Point[] = [{ x, y }];
   const steps = 9 + Math.floor(Math.random() * 5);
   for (let i = 1; i <= steps; i++) {
     x += (Math.random() - 0.5) * spread;
     y += len / steps;
-    pts.push([x, y]);
+    pts.push({ x, y });
   }
   return pts;
 }
-const ptsAttr = (pts: Point[]): string => pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+const ptsAttr = (pts: Point[]): string => pts.map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
 
 /** Um raio (ou mais, ao mesmo tempo) com clarão na tela. */
 function lightning(count = 1): void {
@@ -657,7 +657,7 @@ function lightning(count = 1): void {
     const lines = [main];
     // galhos saindo do raio principal
     for (let b = 0; b < 2; b++) {
-      const [bx, by] = main[2 + Math.floor(Math.random() * (main.length - 4))];
+      const { x: bx, y: by } = main[2 + Math.floor(Math.random() * (main.length - 4))];
       lines.push(boltPath(bx, by, 12 + Math.random() * 18, 7));
     }
     lines.forEach((pts, i) => {

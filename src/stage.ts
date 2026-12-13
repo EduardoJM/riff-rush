@@ -1,11 +1,12 @@
 // Toda a parte visual em Canvas 2D: pista em perspectiva (projeção feita à
-// mão), notas, botões, partículas e cenário retrô.
+// mão), notas, botões, partículas e céu; o palco do show fica em concert.ts.
 import { LANE_COLORS } from './config.ts';
 import type { Point } from './utils/math/point.ts';
 import type { Rect } from './utils/math/rect.ts';
 import { hexToRgb, rgba, type Rgb } from './utils/colors.ts';
 import { NoteState, type GameNote } from './game.ts';
 import type { Beat } from './chart/parseChart.ts';
+import { ConcertBackdrop, type ConcertFrame } from './concert.ts';
 
 /** O que o Stage lê de cada nota para desenhar. */
 export type StageNote = Pick<GameNote, 'time' | 'end' | 'dur' | 'lane' | 'state' | 'holding' | 'releaseTime' | 'energy'>;
@@ -88,15 +89,15 @@ function zigzag(x0: number, y0: number, x1: number, y1: number, rough: number): 
   const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1;
   const nx = -dy / len, ny = dx / len;
   const n = Math.max(5, Math.round(len / 22));
-  const pts: Point[] = [[x0, y0]];
+  const pts: Point[] = [{ x: x0, y: y0 }];
   let off = 0;
   for (let i = 1; i < n; i++) {
     const k = i / n;
     off = off * 0.6 + (Math.random() - 0.5) * rough * len * 0.12;
     const o = off * Math.sqrt(Math.sin(Math.PI * k));
-    pts.push([x0 + dx * k + nx * o, y0 + dy * k + ny * o]);
+    pts.push({ x: x0 + dx * k + nx * o, y: y0 + dy * k + ny * o });
   }
-  pts.push([x1, y1]);
+  pts.push({ x: x1, y: y1 });
   return pts;
 }
 
@@ -108,8 +109,8 @@ function boltPaths(x0: number, y0: number, x1: number, y1: number): BoltPath[] {
   const branches = 2 + (Math.random() * 3 | 0);
   for (let b = 0; b < branches; b++) {
     const i = 1 + ((0.15 + Math.random() * 0.55) * (main.length - 2) | 0);
-    const [bx, by] = main[i];
-    const [px, py] = main[i - 1];
+    const { x: bx, y: by } = main[i];
+    const { x: px, y: py } = main[i - 1];
     const ang = Math.atan2(by - py, bx - px) + (Math.random() < 0.5 ? -1 : 1) * (0.4 + Math.random() * 0.6);
     const bl = len * (0.12 + Math.random() * 0.22);
     paths.push({ pts: zigzag(bx, by, bx + Math.cos(ang) * bl, by + Math.sin(ang) * bl, 1.3), w: 0.45 });
@@ -147,6 +148,7 @@ export class Stage {
   boltFlash: number;
   videoMode: boolean;
   stars: Star[];
+  private readonly concert = new ConcertBackdrop();
   /** chamado sempre que o layout muda (resize, modo vídeo) */
   onLayout?: () => void;
 
@@ -407,9 +409,9 @@ export class Stage {
       const base = Math.max(1.5, this.P * 0.035);
       for (const { pts, w: pw } of b.paths) {
         g.beginPath();
-        g.moveTo(pts[0][0], pts[0][1]);
+        g.moveTo(pts[0].x, pts[0].y);
         for (let i = 1; i < pts.length; i++) {
-          g.lineTo(pts[i][0], pts[i][1]);
+          g.lineTo(pts[i].x, pts[i].y);
         }
         const layers: [number, Rgb, number][] = [[6, ENERGY_RGB, 0.1], [2.6, ENERGY_RGB, 0.35], [1, [255, 255, 255], 0.95]];
         for (const [lw, col, al] of layers) {
@@ -502,40 +504,6 @@ export class Stage {
     g.beginPath();
     g.arc(cx, cy, R, 0, Math.PI * 2);
     g.fill();
-    g.restore();
-  }
-
-  private _drawGrid(dist: number): void {
-    const g = this.ctx;
-    g.save();
-    g.lineWidth = 1;
-    // linhas horizontais rolando
-    const off = ((dist % 4) + 4) % 4;
-    for (let d = -this.near - 4 + off; d < 160; d += 4) {
-      if (d < -this.near - 1) {
-        continue;
-      }
-      const a = this.proj(0, d);
-      g.strokeStyle = `rgba(255,46,136,${0.35 * this.fog(d * 0.6)})`;
-      g.beginPath();
-      g.moveTo(-10, a.y);
-      g.lineTo(this.W + 10, a.y);
-      g.stroke();
-    }
-    // linhas que convergem no horizonte
-    // todas começam/terminam na mesma altura: um gradiente e um único stroke
-    const y0 = this.proj(0, -this.near - 1).y, y1 = this.proj(0, 160).y;
-    const grd = g.createLinearGradient(0, y0, 0, y1);
-    grd.addColorStop(0, 'rgba(120,40,180,0.45)');
-    grd.addColorStop(1, 'rgba(120,40,180,0)');
-    g.strokeStyle = grd;
-    g.beginPath();
-    for (let x = -60; x <= 60; x += 4) {
-      const a = this.proj(x, -this.near - 1), b = this.proj(x, 160);
-      g.moveTo(a.x, a.y);
-      g.lineTo(b.x, b.y);
-    }
-    g.stroke();
     g.restore();
   }
 
@@ -849,13 +817,18 @@ export class Stage {
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh + pulse * 1.5);
 
+    const frame: ConcertFrame = {
+      W: this.W, H: this.H, cx: this.cx, hy: this.hy,
+      time: this.time, pulse, energyMix: this.energyMix, energyRgb: ENERGY_RGB,
+    };
     this._drawSky();
+    this.concert.drawBack(g, frame);
     if (this.videoMode) {
       this._drawVideoGlow();
     } else {
       this._drawSun();
     }
-    this._drawGrid(dist);
+    this.concert.drawCrowd(g, frame);
     this._drawHighway(v, dist, pulse);
     this._drawTargets(pulse, dt);
     this._drawNotes(v);

@@ -175,12 +175,13 @@ src/
   clock.ts           relógio da partida guiado pelo vídeo (carregar, contagem, buffering, pausa)
   video.ts           player do YouTube e tempo suavizado do vídeo
   stage.ts           visual em Canvas 2D: pista em perspectiva, notas, efeitos, cenário
+  concert.ts         cenário de show: refletores, palco, caixas de som, plateia
   input.ts           teclado e botões de toque
   config.ts          dificuldades, cores, teclas, pontuação
   utils/
-    colors.ts        tipo Rgb, hexToRgb e rgba
+    colors.ts        tipo Rgb, hexToRgb, rgba e mixRgb
     math/
-      point.ts       tipo Point ([x, y] na tela)
+      point.ts       tipo Point ({ x, y })
       rect.ts        tipo Rect (retângulo em coordenadas da tela)
   integrations/
     youtube.ts       API de iframe do YouTube: carregamento, links, estados do player

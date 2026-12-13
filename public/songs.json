@@ -66,6 +66,14 @@
       "youtube": "https://www.youtube.com/watch?v=PrBUjXaRSUQ",
       "inicioNoVideo": -2.0,
       "chart": "charts/dio-rainbow-in-the-dark/notes.mid"
+    },
+    {
+      "nome": "Balls To The Wall",
+      "banda": "Accept",
+      "ano": 1983,
+      "youtube": "https://www.youtube.com/watch?v=97r0CiCAKXw",
+      "inicioNoVideo": -4.0,
+      "chart": "charts/accept-balls-to-the-wall/notes.mid"
     }
   ]
 }

@@ -1,2 +1,5 @@
-/** Ponto na tela: [x, y] em px. */
-export type Point = [number, number];
+/** Ponto em 2D. */
+export interface Point {
+  x: number;
+  y: number;
+}
