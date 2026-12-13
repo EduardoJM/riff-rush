@@ -104,6 +104,68 @@ export class AudioEngine {
     }
   }
 
+  /**
+   * Pista subindo no começo da partida: "whoosh" de ruído que sobe de tom,
+   * zumbido grave de motor junto e uma batida seca quando ela trava no lugar.
+   * @param duration duração da subida (s); a batida cai no fim
+   */
+  playRise(duration: number): void {
+    const { ctx, sfx } = this;
+    if (!ctx || !sfx) {
+      return;
+    }
+    const t = ctx.currentTime;
+    const end = t + duration;
+    const out = ctx.createGain();
+    out.gain.value = 1.2;
+    out.connect(sfx);
+
+    // whoosh: ruído em banda que vai do grave ao agudo, crescendo até o fim
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 1.4;
+    bp.frequency.setValueAtTime(250, t);
+    bp.frequency.exponentialRampToValueAtTime(2600, end);
+    const whoosh = ctx.createGain();
+    whoosh.gain.setValueAtTime(0.001, t);
+    whoosh.gain.exponentialRampToValueAtTime(0.9, end - 0.05);
+    whoosh.gain.exponentialRampToValueAtTime(0.001, end + 0.25);
+    const noise = ctx.createBufferSource();
+    noise.buffer = this._whiteNoise(ctx);
+    noise.connect(bp).connect(whoosh).connect(out);
+    noise.start(t, Math.random() * 0.2);
+    noise.stop(end + 0.3);
+
+    // motor: dente de serra grave abafado, subindo junto com a pista
+    const motor = ctx.createOscillator();
+    motor.type = 'sawtooth';
+    motor.frequency.setValueAtTime(55, t);
+    motor.frequency.exponentialRampToValueAtTime(140, end);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 400;
+    const motorGain = ctx.createGain();
+    motorGain.gain.setValueAtTime(0.001, t);
+    motorGain.gain.exponentialRampToValueAtTime(0.35, t + 0.15);
+    motorGain.gain.setValueAtTime(0.35, end - 0.05);
+    motorGain.gain.exponentialRampToValueAtTime(0.001, end + 0.08);
+    motor.connect(lp).connect(motorGain).connect(out);
+    motor.start(t);
+    motor.stop(end + 0.1);
+
+    // batida: tom grave caindo, quando a pista chega no lugar
+    const thud = ctx.createOscillator();
+    thud.type = 'sine';
+    thud.frequency.setValueAtTime(150, end);
+    thud.frequency.exponentialRampToValueAtTime(45, end + 0.2);
+    const thudGain = ctx.createGain();
+    thudGain.gain.setValueAtTime(1.2, end);
+    thudGain.gain.exponentialRampToValueAtTime(0.001, end + 0.3);
+    thud.connect(thudGain).connect(out);
+    thud.start(end);
+    thud.stop(end + 0.32);
+  }
+
   /** Carrega public/effects/applause.mp3 (uma vez). */
   private _loadApplause(ctx: AudioContext): void {
     const base = import.meta.env?.BASE_URL ?? '/';

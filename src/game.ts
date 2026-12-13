@@ -1,7 +1,7 @@
 // Regras do jogo: tempo, julgamento de acertos, combo, multiplicador,
 // notas longas e "Energia" (bônus x2 ativado com Espaço).
 import {
-  DIFFICULTIES, LEAD_IN, NOTE_POINTS, SUSTAIN_PPS, ENERGY_PER_PHRASE, ENERGY_DRAIN,
+  DIFFICULTIES, LEAD_IN, HIGHWAY_RISE, NOTE_POINTS, SUSTAIN_PPS, ENERGY_PER_PHRASE, ENERGY_DRAIN,
   type Difficulty, type DifficultyKey,
 } from './config.ts';
 import type { AudioEngine } from './audio/engine.ts';
@@ -457,6 +457,10 @@ export class Game {
     // baquetas a cada número novo da contagem (não repete ao pausar/carregar)
     if (count && count !== this.lastCount) {
       this.engine.playSticks();
+      // primeiro número da contagem: a pista sobe
+      if (this.lastCount === 0) {
+        this.engine.playRise(HIGHWAY_RISE);
+      }
     }
     if (count) {
       this.lastCount = count;
@@ -508,6 +512,8 @@ export class Game {
       beats: this.beats,
       mult: this.baseMult,
       energyActive: this.energyActive,
+      // a contagem começa em -LEAD_IN: até lá a pista fica escondida
+      rise: Math.min(1, Math.max(0, (this.t + LEAD_IN) / HIGHWAY_RISE)),
     };
   }
 }

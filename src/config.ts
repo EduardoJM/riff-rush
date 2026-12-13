@@ -44,6 +44,7 @@ export const DIFFICULTIES: Readonly<Record<DifficultyKey, Difficulty>> = {
 };
 
 export const LEAD_IN = 3;            // segundos antes da música começar
+export const HIGHWAY_RISE = 0.9;     // duração (s) da pista subindo quando a contagem começa
 export const NOTE_POINTS = 50;       // pontos por nota
 export const SUSTAIN_PPS = 60;       // pontos por segundo segurando nota longa
 export const ENERGY_PER_PHRASE = 0.25;

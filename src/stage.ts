@@ -20,6 +20,8 @@ export interface StageView {
   beats: Beat[];
   mult: number;
   energyActive: boolean;
+  /** pista entrando por baixo da tela: 0 = escondida, 1 = no lugar (padrão) */
+  rise?: number;
 }
 
 interface Particle {
@@ -148,6 +150,8 @@ export class Stage {
   boltFlash: number;
   videoMode: boolean;
   stars: Star[];
+  /** rise do frame anterior, para tremer a tela quando a pista chega no lugar */
+  private lastRise = 1;
   private readonly concert = new ConcertBackdrop();
   /** chamado sempre que o layout muda (resize, modo vídeo) */
   onLayout?: () => void;
@@ -829,10 +833,21 @@ export class Stage {
       this._drawSun();
     }
     this.concert.drawCrowd(g, frame);
+    // pista subindo do pé da tela (início da partida)
+    const rise = v.rise ?? 1;
+    if (rise >= 1 && this.lastRise < 1) {
+      this.shake = Math.max(this.shake, 0.1);
+    }
+    this.lastRise = rise;
+    // ease-out cúbico: sobe rápido e freia chegando no lugar
+    const drop = (1 - rise) ** 3 * (this.H - this.hy + 20);
+    g.save();
+    g.translate(0, drop);
     this._drawHighway(v, dist, pulse);
     this._drawTargets(pulse, dt);
     this._drawNotes(v);
     this._drawParticles(dt);
+    g.restore();
     this._drawLightning(dt);
   }
 }
