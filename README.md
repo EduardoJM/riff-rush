@@ -109,17 +109,19 @@ Se o navegador bloquear o vídeo de começar com som, aparece "Clique no vídeo 
 | Ação | Teclas | Controle (Xbox / PlayStation) |
 |---|---|---|
 | Pistas 1–5 | `A` `S` `D` `J` `K` (padrão) | `LB` `LT` `RT` `RB` `A` / `L1` `L2` `R2` `R1` `✕` (padrão) |
-| Ativar Energia (x2) | `Espaço` / `Enter` / `Shift` direito | `Y` ou `View` / `△` ou `Share` |
+| Ativar Energia (x2) | `Espaço` / `Enter` / `Shift` direito | `Y` / `△` |
 | Pausar | `Esc` | `Menu` / `Options` |
-| Menu e pausa | `↑` `↓`, `Enter`, `Backspace` | direcional ou analógico, `A`/`✕` escolhe, `B`/`○` volta |
+| Menu, pausa e fim da música | setas, `Enter` escolhe, `Backspace` volta (na pausa, continua) | direcional ou analógico, `A`/`✕` escolhe, `B`/`○` volta (na pausa, continua) |
 
 As teclas das pistas podem ser trocadas em **Configurações**: clique na tecla e aperte a nova
 (se ela já estiver em outra pista, as duas trocam de lugar). A escolha fica salva no
 `localStorage` junto com as outras configurações (`riffrush.settings`).
 Com 3 ou 4 pistas valem as primeiras teclas.
 
-Os botões do controle também podem ser trocados em **Configurações**, do mesmo jeito (dá para fazer
-pelo próprio controle). Funciona com controles de Xbox, PlayStation e genéricos, por USB ou
+Todos os botões do controle (pistas, energia, pausa, e escolher/voltar no menu) podem ser trocados
+em **Configurações**, do mesmo jeito (dá para fazer pelo próprio controle). Se o botão já estava em
+outra ação, as duas trocam; um botão só não pode fazer duas coisas na partida, nem duas no menu.
+O direcional e o analógico esquerdo sempre andam pelos menus, e o botão central não é usado. Funciona com controles de Xbox, PlayStation e genéricos, por USB ou
 Bluetooth: o navegador só mostra o controle depois que um botão dele é apertado com a página aberta.
 Os nomes dos botões aparecem no estilo do controle conectado.
 

@@ -11,7 +11,8 @@ import type { ChartSong } from './chart/chartSong.ts';
 import type { Beat } from './chart/parseChart.ts';
 import { bindKeyboard, buildTouch, keyLabel } from './input.ts';
 import {
-  GamepadInput, PadButton, DEFAULT_PAD_LANES, PAD_RESERVED, padButtonLabel, padName, padStyle,
+  GamepadInput, PadButton, DEFAULT_PAD, assignPadButton, getPadSlot, padButtonLabel, padName, padStyle,
+  validPadBindings, type PadBindings, type PadSlot,
 } from './gamepad.ts';
 import { VideoPlayer } from './video.ts';
 import { VideoClock } from './clock.ts';
@@ -47,8 +48,8 @@ function find<T extends HTMLElement = HTMLElement>(root: ParentNode, selector: s
 interface Settings {
   difficulty: DifficultyKey;
   keys: KeyBinding[];
-  /** botão do controle de cada pista (índices da Gamepad API) */
-  pad: number[];
+  /** botão do controle de cada ação (índices da Gamepad API) */
+  pad: PadBindings;
   /** id da última música escolhida */
   song?: string;
 }
@@ -67,13 +68,9 @@ const validKeys = (k: unknown): k is KeyBinding[] =>
 if (!validKeys(settings.keys)) {
   settings.keys = DEFAULT_KEYS.map((k) => ({ ...k }));
 }
-const validPad = (p: unknown): p is number[] =>
-  Array.isArray(p) && p.length === DEFAULT_PAD_LANES.length &&
-  p.every((b) => Number.isInteger(b) && b >= 0 && !PAD_RESERVED.includes(b as number)) &&
-  new Set(p).size === p.length;
-if (!validPad(settings.pad)) {
-  settings.pad = [...DEFAULT_PAD_LANES];
-}
+// versão anterior guardava só as pistas (um array)
+const storedPad: unknown = Array.isArray(settings.pad) ? { ...DEFAULT_PAD, lanes: settings.pad } : settings.pad;
+settings.pad = validPadBindings(storedPad) ? storedPad : { ...DEFAULT_PAD, lanes: [...DEFAULT_PAD.lanes] };
 localStorage.removeItem('riffrush.lastChart');
 const saveSettings = (): void => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
 const bestKey = (songId: string, diff: DifficultyKey): string => `riffrush.best.${songId}.${diff}`;
@@ -286,8 +283,8 @@ function goTo(name: Page): void {
     el.classList.toggle('behind', key !== name && PAGE_DEPTH[key] < PAGE_DEPTH[name]);
     el.inert = key !== name;
   }
-  if (name !== 'settings' && (capturing >= 0 || padCapturing >= 0)) {
-    capturing = -1; padCapturing = -1;
+  if (name !== 'settings' && (capturing >= 0 || padCapturing)) {
+    capturing = -1; padCapturing = null;
     renderKeys(); renderPad();
   }
   // foco no primeiro controle da página, para dar para navegar pelo teclado
@@ -859,7 +856,7 @@ $('keys').addEventListener('click', (e) => {
   }
   const lane = Number(b.dataset.lane);
   capturing = capturing === lane ? -1 : lane;
-  padCapturing = -1;
+  padCapturing = null;
   renderKeys();
   renderPad();
 });
@@ -873,8 +870,8 @@ $('resetKeys').addEventListener('click', () => {
 
 function captureKey(e: KeyboardEvent): boolean {
   // esperando um botão do controle: Esc cancela
-  if (padCapturing >= 0 && e.code === 'Escape') {
-    padCapturing = -1;
+  if (padCapturing && e.code === 'Escape') {
+    padCapturing = null;
     renderPad();
     return true;
   }
@@ -915,14 +912,14 @@ bindKeyboard({
 });
 
 // ------------------------------------- navegar pelo menu com teclado/controle
-// ↑/↓ andam pelos botões da tela, Enter/A aperta, Backspace/B volta.
-// Vale no celular do menu e na tela de pausa.
+// ↑/↓ (ou ←/→) andam pelos botões da tela, Enter/A aperta, Backspace/B volta.
+// Vale no celular do menu (inclusive no relatório do fim da música) e na pausa.
 
 type NavScreen = 'menu' | 'pause';
 
 /** Tela que dá para navegar agora, se houver. */
 function navScreen(): NavScreen | null {
-  if (capturing >= 0 || padCapturing >= 0) {
+  if (capturing >= 0 || padCapturing) {
     return null; // a próxima tecla/botão vai para uma pista
   }
   if (game.running) {
@@ -947,7 +944,14 @@ function focusedControl(where: NavScreen): HTMLElement | null {
   return where === 'pause' ? $('resumeBtn') : pageFocusTarget(page);
 }
 
+/** Usuário navegando por teclado/controle: mostra o anel de foco. Um clique esconde. */
+function markNavInput(): void {
+  document.body.classList.add('nav-input');
+}
+window.addEventListener('pointerdown', () => document.body.classList.remove('nav-input'));
+
 function moveFocus(where: NavScreen, step: 1 | -1): void {
+  markNavInput();
   const items = screenControls(where);
   const current = focusedControl(where);
   const i = current ? items.indexOf(current) : -1;
@@ -963,6 +967,7 @@ function moveFocus(where: NavScreen, step: 1 | -1): void {
 }
 
 function activateFocused(where: NavScreen): void {
+  markNavInput();
   const target = focusedControl(where);
   // Enter/A numa dificuldade já começa a partida
   (target?.closest('#difficulty') ? $('playBtn') : target)?.click();
@@ -982,9 +987,9 @@ window.addEventListener('keydown', (e) => {
   if (e.defaultPrevented || !where || e.altKey || e.ctrlKey || e.metaKey) {
     return;
   }
-  if (e.code === 'ArrowDown' || e.code === 'ArrowUp') {
+  if (e.code === 'ArrowDown' || e.code === 'ArrowUp' || e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
     e.preventDefault();
-    moveFocus(where, e.code === 'ArrowDown' ? 1 : -1);
+    moveFocus(where, e.code === 'ArrowDown' || e.code === 'ArrowRight' ? 1 : -1);
   } else if (e.code === 'Enter' || e.code === 'NumpadEnter') {
     e.preventDefault();
     if (!e.repeat) {
@@ -998,76 +1003,99 @@ window.addEventListener('keydown', (e) => {
 
 // ------------------------------------------------------------- controle
 
-let padCapturing = -1; // pista aguardando novo botão do controle, ou -1
+/** ação esperando o novo botão do controle, ou null */
+let padCapturing: PadSlot | null = null;
+
+const PAD_ACTIONS: readonly { slot: PadSlot; name: string }[] = [
+  { slot: 'energy', name: 'Energia' },
+  { slot: 'pause', name: 'Pausar' },
+  { slot: 'confirm', name: 'Escolher (menu)' },
+  { slot: 'back', name: 'Voltar (menu)' },
+];
+
+/** Nome de uma ação, para as mensagens. */
+function padSlotName(slot: PadSlot): string {
+  return slot.startsWith('lane:') ? `pista ${Number(slot.slice(5)) + 1}`
+    : (PAD_ACTIONS.find((a) => a.slot === slot)?.name ?? slot).toLowerCase();
+}
 
 function renderPad(): void {
   const pad = gamepad.pad;
   const style = padStyle(pad);
+  const label = (slot: PadSlot): string => padCapturing === slot ? '…' : esc(padButtonLabel(getPadSlot(settings.pad, slot), style));
+  const cls = (slot: PadSlot): string => `keybind padbind${padCapturing === slot ? ' capturing' : ''}`;
   $('padStatus').textContent = pad ? `${padName(pad)} conectado` : 'Nenhum controle. Conecte um e aperte qualquer botão dele.';
   $('padStatus').classList.toggle('on', !!pad);
-  $('padKeys').innerHTML = settings.pad
-    .map((b, i) =>
-      `<button class="keybind padbind${padCapturing === i ? ' capturing' : ''}" data-lane="${i}" style="--c:${LANE_COLORS[i]}"
-        title="Clique para trocar o botão da pista ${i + 1}">${padCapturing === i ? '…' : esc(padButtonLabel(b, style))}</button>`)
+  $('padKeys').innerHTML = settings.pad.lanes
+    .map((_, i) => {
+      const slot: PadSlot = `lane:${i}`;
+      return `<button class="${cls(slot)}" data-slot="${slot}" style="--c:${LANE_COLORS[i]}"
+        title="Clique para trocar o botão da pista ${i + 1}">${label(slot)}</button>`;
+    })
     .join('');
-  const custom = settings.pad.some((b, i) => b !== DEFAULT_PAD_LANES[i]);
-  $('resetPad').textContent = `Restaurar padrão (${DEFAULT_PAD_LANES.map((b) => padButtonLabel(b, style)).join(' ')})`;
+  $('padActions').innerHTML = PAD_ACTIONS
+    .map(({ slot, name }) => `<div class="pad-row"><span>${esc(name)}</span>
+      <button class="${cls(slot)}" data-slot="${slot}" title="Clique para trocar o botão">${label(slot)}</button></div>`)
+    .join('');
+  const custom = JSON.stringify(settings.pad) !== JSON.stringify(DEFAULT_PAD);
+  $('resetPad').textContent = 'Restaurar padrão';
   $('resetPad').classList.toggle('hidden', !custom);
-  $('padHint').textContent = padCapturing >= 0
-    ? `Aperte no controle o novo botão da pista ${padCapturing + 1} (Esc cancela)`
-    : `Clique numa pista para trocar o botão. ${padButtonLabel(PadButton.Y, style)} ou ${padButtonLabel(PadButton.Select, style)} ativa a energia, ${padButtonLabel(PadButton.Start, style)} pausa.`;
+  $('padHint').textContent = padCapturing
+    ? `Aperte no controle o novo botão para ${padSlotName(padCapturing)} (Esc cancela)`
+    : 'Clique numa ação para trocar o botão. O direcional e o analógico esquerdo andam pelos menus.';
 }
 
-$('padKeys').addEventListener('click', (e) => {
+$('padSettings').addEventListener('click', (e) => {
   const b = (e.target as Element).closest<HTMLElement>('.padbind');
   if (!b) {
     return;
   }
-  const lane = Number(b.dataset.lane);
+  const slot = b.dataset.slot as PadSlot;
   capturing = -1;
-  padCapturing = padCapturing === lane ? -1 : lane;
+  padCapturing = padCapturing === slot ? null : slot;
   renderKeys();
   renderPad();
 });
 
 $('resetPad').addEventListener('click', () => {
-  settings.pad = [...DEFAULT_PAD_LANES];
-  padCapturing = -1;
+  settings.pad = { ...DEFAULT_PAD, lanes: [...DEFAULT_PAD.lanes] };
+  padCapturing = null;
   saveSettings();
   renderPad();
 });
 
-/** Botão apertado enquanto uma pista espera o novo botão. */
+/** Botão apertado enquanto uma ação espera o novo botão. */
 function capturePadButton(button: number): boolean {
-  if (padCapturing < 0) {
+  const slot = padCapturing;
+  if (!slot) {
     return false;
   }
-  if (PAD_RESERVED.includes(button)) {
-    toast('Esse botão é reservado (energia, pausa ou o botão central).');
+  const r = assignPadButton(settings.pad, slot, button);
+  if (!r.ok) {
+    // ações que já usam o botão (trocar com elas deixaria outro botão repetido)
+    const slots: PadSlot[] = [...settings.pad.lanes.map((_, i): PadSlot => `lane:${i}`), ...PAD_ACTIONS.map((x) => x.slot)];
+    const users = slots.filter((x) => x !== slot && getPadSlot(settings.pad, x) === button).map(padSlotName);
+    toast(r.conflict
+      ? `Esse botão já é usado em ${users.join(' e ')}. Troque ${users.length > 1 ? 'uma delas' : 'essa ação'} antes.`
+      : 'O botão central do controle não pode ser usado.', 4000);
     return true;
   }
-  // se o botão já estava em outra pista, as duas trocam de lugar
-  const other = settings.pad.indexOf(button);
-  if (other >= 0 && other !== padCapturing) {
-    settings.pad[other] = settings.pad[padCapturing];
-  }
-  const lane = padCapturing;
-  settings.pad[lane] = button;
-  padCapturing = -1;
+  settings.pad = r.bindings;
+  padCapturing = null;
   saveSettings();
   renderPad();
-  // devolve o foco para a pista, para seguir navegando pelo controle
-  $('padKeys').querySelector<HTMLElement>(`[data-lane="${lane}"]`)?.focus();
+  // devolve o foco para a ação, para seguir navegando pelo controle
+  $('padSettings').querySelector<HTMLElement>(`[data-slot="${slot}"]`)?.focus();
   return true;
 }
 
 const gamepad = new GamepadInput({
-  getLanes: () => settings.pad,
+  getBindings: () => settings.pad,
   isPlaying: () => game.running && !game.paused,
   onPress: (l) => game.press(l),
   onRelease: (l) => game.release(l),
   onEnergy: () => game.activateEnergy(),
-  // Start: pausa/continua a partida; no menu, volta uma página
+  // pausa/continua a partida; no menu, volta uma página
   onPause: () => (game.running ? togglePause() : navScreen() === 'menu' ? menuBack() : undefined),
   onButton: (button, repeat) => {
     if (!repeat && capturePadButton(button)) {
@@ -1077,11 +1105,13 @@ const gamepad = new GamepadInput({
     if (!where) {
       return false;
     }
-    if (button === PadButton.Up || button === PadButton.Down) {
-      moveFocus(where, button === PadButton.Down ? 1 : -1);
-    } else if (button === PadButton.A) {
+    if (button === PadButton.Up || button === PadButton.Left) {
+      moveFocus(where, -1);
+    } else if (button === PadButton.Down || button === PadButton.Right) {
+      moveFocus(where, 1);
+    } else if (button === settings.pad.confirm) {
       activateFocused(where);
-    } else if (button === PadButton.B) {
+    } else if (button === settings.pad.back) {
       navBack(where);
     } else {
       return false;

@@ -23,12 +23,87 @@ export const PadButton = {
   Home: 16,
 } as const;
 
-/** Botões das pistas 1–5 (padrão): ombros e gatilhos, e A/✕ para a 5ª. */
-export const DEFAULT_PAD_LANES: readonly number[] = [PadButton.LB, PadButton.LT, PadButton.RT, PadButton.RB, PadButton.A];
-/** Botões que ativam a energia. */
-export const PAD_ENERGY: readonly number[] = [PadButton.Y, PadButton.Select];
-/** Botões que não podem ir para uma pista. */
-export const PAD_RESERVED: readonly number[] = [...PAD_ENERGY, PadButton.Start, PadButton.Home];
+/** Botão de cada ação do controle (índices do layout "standard"). */
+export interface PadBindings {
+  /** pistas 1–5 */
+  lanes: number[];
+  energy: number;
+  /** pausa/continua (também volta no menu) */
+  pause: number;
+  /** menu: aperta o item em foco */
+  confirm: number;
+  /** menu: volta uma tela */
+  back: number;
+}
+
+/** Uma ação configurável: uma pista ("lane:0"…"lane:4") ou as outras. */
+export type PadSlot = `lane:${number}` | 'energy' | 'pause' | 'confirm' | 'back';
+
+/** Padrão: ombros e gatilhos e A/✕ nas pistas, Y/△ energia, Start pausa, A/B no menu. */
+export const DEFAULT_PAD: Readonly<PadBindings> = {
+  lanes: [PadButton.LB, PadButton.LT, PadButton.RT, PadButton.RB, PadButton.A],
+  energy: PadButton.Y,
+  pause: PadButton.Start,
+  confirm: PadButton.A,
+  back: PadButton.B,
+};
+/** Botão central (Xbox/PS): o sistema costuma usar, não pode ser configurado. */
+export const PAD_RESERVED: readonly number[] = [PadButton.Home];
+
+/** Ações da partida e do menu: dentro de cada grupo, um botão só faz uma coisa. */
+const GAME_SLOTS: readonly PadSlot[] = ['lane:0', 'lane:1', 'lane:2', 'lane:3', 'lane:4', 'energy', 'pause'];
+const MENU_SLOTS: readonly PadSlot[] = ['confirm', 'back', 'pause'];
+
+export function getPadSlot(b: Readonly<PadBindings>, slot: PadSlot): number {
+  return slot.startsWith('lane:') ? b.lanes[Number(slot.slice(5))] : b[slot as Exclude<PadSlot, `lane:${number}`>];
+}
+
+function setPadSlot(b: PadBindings, slot: PadSlot, button: number): void {
+  if (slot.startsWith('lane:')) {
+    b.lanes[Number(slot.slice(5))] = button;
+  } else {
+    b[slot as Exclude<PadSlot, `lane:${number}`>] = button;
+  }
+}
+
+/** Configuração válida: todos os botões existem e nenhum se repete dentro de um grupo. */
+export function validPadBindings(b: unknown): b is PadBindings {
+  if (!b || typeof b !== 'object') {
+    return false;
+  }
+  const p = b as Partial<PadBindings>;
+  if (!Array.isArray(p.lanes) || p.lanes.length !== DEFAULT_PAD.lanes.length) {
+    return false;
+  }
+  const ok = (v: unknown): boolean => Number.isInteger(v) && (v as number) >= 0 && !PAD_RESERVED.includes(v as number);
+  if (![...p.lanes, p.energy, p.pause, p.confirm, p.back].every(ok)) {
+    return false;
+  }
+  const bb = p as PadBindings;
+  return [GAME_SLOTS, MENU_SLOTS].every((group) => new Set(group.map((s) => getPadSlot(bb, s))).size === group.length);
+}
+
+/**
+ * Põe `button` na ação `slot`. Se outra ação do mesmo grupo já usava esse
+ * botão, as duas trocam. Devolve a nova configuração, ou a ação que impede a
+ * troca (quando trocar deixaria outro grupo com botão repetido).
+ */
+export function assignPadButton(
+  b: Readonly<PadBindings>, slot: PadSlot, button: number,
+): { ok: true; bindings: PadBindings } | { ok: false; conflict: PadSlot | null } {
+  if (PAD_RESERVED.includes(button)) {
+    return { ok: false, conflict: null };
+  }
+  const next: PadBindings = { ...b, lanes: [...b.lanes] };
+  const old = getPadSlot(b, slot);
+  const groups = [GAME_SLOTS, MENU_SLOTS].filter((g) => g.includes(slot));
+  const other = groups.flat().find((s) => s !== slot && getPadSlot(b, s) === button) ?? null;
+  if (other) {
+    setPadSlot(next, other, old);
+  }
+  setPadSlot(next, slot, button);
+  return validPadBindings(next) ? { ok: true, bindings: next } : { ok: false, conflict: other };
+}
 
 export type PadStyle = 'xbox' | 'playstation';
 
@@ -56,8 +131,8 @@ export function padName(pad: Gamepad): string {
 }
 
 export interface PadHandlers {
-  /** botão de cada pista */
-  getLanes: () => readonly number[];
+  /** botão de cada ação */
+  getBindings: () => Readonly<PadBindings>;
   /** partida rolando e não pausada */
   isPlaying: () => boolean;
   onPress: (lane: number) => void;
@@ -66,7 +141,7 @@ export interface PadHandlers {
   /** Start: pausa/continua */
   onPause: () => void;
   /**
-   * Chamado antes de tudo a cada botão apertado (e repetido para ↑/↓ seguros
+   * Chamado antes de tudo a cada botão apertado (e repetido para o direcional seguro
    * fora da partida). Devolve true se usou o botão (menu, trocar botão da pista).
    */
   onButton?: (button: number, repeat: boolean) => boolean;
@@ -74,6 +149,8 @@ export interface PadHandlers {
   onChange?: (pad: Gamepad | null) => void;
 }
 
+/** botões que repetem quando seguros (fora da partida) */
+const NAV_REPEAT: readonly number[] = [PadButton.Up, PadButton.Down, PadButton.Left, PadButton.Right];
 const STICK_DEAD = 0.6;
 const REPEAT_DELAY = 400; // ms até começar a repetir ↑/↓ seguros
 const REPEAT_EVERY = 110; // ms entre repetições
@@ -106,9 +183,11 @@ export class GamepadInput {
     const now = performance.now();
     const pressed = pad.buttons.map((b) => b.pressed);
     // analógico esquerdo também vale como direcional (menu)
-    const y = pad.axes[1] ?? 0;
+    const x = pad.axes[0] ?? 0, y = pad.axes[1] ?? 0;
     pressed[PadButton.Up] ||= y < -STICK_DEAD;
     pressed[PadButton.Down] ||= y > STICK_DEAD;
+    pressed[PadButton.Left] ||= x < -STICK_DEAD;
+    pressed[PadButton.Right] ||= x > STICK_DEAD;
 
     pressed.forEach((on, i) => {
       const was = this.prev[i] ?? false;
@@ -118,7 +197,7 @@ export class GamepadInput {
       } else if (!on && was) {
         this._release(i);
         this.repeatAt.delete(i);
-      } else if (on && (i === PadButton.Up || i === PadButton.Down) && !this.h.isPlaying()) {
+      } else if (on && NAV_REPEAT.includes(i) && !this.h.isPlaying()) {
         const at = this.repeatAt.get(i) ?? Infinity;
         if (now >= at) {
           this.h.onButton?.(i, true);
@@ -133,18 +212,19 @@ export class GamepadInput {
     if (this.h.onButton?.(button, false)) {
       return;
     }
-    if (button === PadButton.Start) {
+    const b = this.h.getBindings();
+    if (button === b.pause) {
       this.h.onPause();
       return;
     }
     if (!this.h.isPlaying()) {
       return;
     }
-    if (PAD_ENERGY.includes(button)) {
+    if (button === b.energy) {
       this.h.onEnergy();
       return;
     }
-    const lane = this.h.getLanes().indexOf(button);
+    const lane = b.lanes.indexOf(button);
     if (lane >= 0) {
       this.held.add(lane);
       this.h.onPress(lane);
@@ -152,7 +232,7 @@ export class GamepadInput {
   }
 
   private _release(button: number): void {
-    const lane = this.h.getLanes().indexOf(button);
+    const lane = this.h.getBindings().lanes.indexOf(button);
     if (lane >= 0 && this.held.delete(lane)) {
       this.h.onRelease(lane);
     }
