@@ -35,6 +35,8 @@ jobs:
         env:
           # ex.: "/riff-rush/" (ou "/" com domínio próprio)
           BASE_PATH: ${{ steps.pages.outputs.base_path }}/
+          # endereço completo, para as meta tags de compartilhamento
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
 
       - uses: actions/upload-pages-artifact@v3
         with:

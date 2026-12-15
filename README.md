@@ -30,6 +30,9 @@ Source: GitHub Actions*.
 O workflow passa o caminho do site (`/<repositório>/`) para o Vite em `BASE_PATH`
 (ver [`vite.config.ts`](vite.config.ts)); localmente o jogo continua na raiz.
 
+Ele também passa o endereço completo em `SITE_URL`, usado nas meta tags de compartilhamento do
+`index.html`. A imagem que aparece nas redes sociais é a `public/preview.jpg` (1200×630).
+
 ## Músicas
 
 As músicas ficam numa pasta pública, servida junto com o jogo:
