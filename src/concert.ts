@@ -59,6 +59,14 @@ interface Fan {
   arms: 0 | 1 | 2;
 }
 
+/** Braços levantados de uma pessoa, a partir de um sorteio de 0 a 1. */
+function armsUp(r: number): Fan['arms'] {
+  if (r < 0.25) {
+    return 2;
+  }
+  return r < 0.5 ? 1 : 0;
+}
+
 export class ConcertBackdrop {
   private readonly spots: Spotlight[];
   private readonly crowd: Fan[];
@@ -78,7 +86,7 @@ export class ConcertBackdrop {
         size: 0.8 + Math.random() * 0.4,
         phase: Math.random() * Math.PI * 2,
         jump: 0.3 + Math.random() * 0.7,
-        arms: r < 0.25 ? 2 : r < 0.5 ? 1 : 0,
+        arms: armsUp(r),
       };
     });
   }

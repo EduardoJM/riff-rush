@@ -91,6 +91,8 @@ interface Shake {
   amp: number;
 }
 
+/** acerto mínimo (0–1) para 2, 3, 4 e 5 estrelas */
+const STAR_ACCURACY: readonly number[] = [0.55, 0.75, 0.9, 0.97];
 const SHAKE_PX = 5;      // amplitude do balanço da tela nos aplausos (px)
 const SHAKE_DEG = 0.35;  // rotação máxima (graus)
 const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -467,19 +469,29 @@ export class Game {
     }
     h.countdown(count);
     // trechos longos sem notas: avisa, para não parecer que o jogo travou
-    const next = this.notes[this.ptr];
-    const gap = next ? next.time - t : 0;
-    // antes da contagem começar, qualquer espera ainda é "carregando o vídeo"
-    const beforeCountdown = t <= -LEAD_IN + 0.01;
-    h.status(c.phase === 'loading' || (c.waiting && beforeCountdown && !c.blocked)
-      ? `Carregando vídeo…${c.loadProgress > 0 ? ' ' + Math.round(c.loadProgress * 100) + '%' : ''}`
-      : c.blocked ? 'Clique no vídeo para começar ▶'
-      : c.waiting ? 'Carregando…'
-      : gap > 8 && !this.holding.size ? `Próxima nota em ${Math.ceil(gap)} s` : '');
+    h.status(this._statusText(c, t));
 
     if (t > this.duration || c.ended) {
       this._finish();
     }
+  }
+
+  /** Aviso no meio da tela: carregamento, espera ou trecho longo sem notas. */
+  private _statusText(c: VideoClock, t: number): string {
+    // antes da contagem começar, qualquer espera ainda é "carregando o vídeo"
+    const beforeCountdown = t <= -LEAD_IN + 0.01;
+    if (c.phase === 'loading' || (c.waiting && beforeCountdown && !c.blocked)) {
+      return `Carregando vídeo…${c.loadProgress > 0 ? ' ' + Math.round(c.loadProgress * 100) + '%' : ''}`;
+    }
+    if (c.blocked) {
+      return 'Clique no vídeo para começar ▶';
+    }
+    if (c.waiting) {
+      return 'Carregando…';
+    }
+    const next = this.notes[this.ptr];
+    const gap = next ? next.time - t : 0;
+    return gap > 8 && !this.holding.size ? `Próxima nota em ${Math.ceil(gap)} s` : '';
   }
 
   private _finish(): void {
@@ -490,7 +502,8 @@ export class Game {
     const total = this.notes.length;
     const hits = this.stats.perfect + this.stats.good;
     const acc = total ? hits / total : 0;
-    const stars = acc >= 0.97 ? 5 : acc >= 0.9 ? 4 : acc >= 0.75 ? 3 : acc >= 0.55 ? 2 : 1;
+    // uma estrela garantida, mais uma a cada marca alcançada
+    const stars = 1 + STAR_ACCURACY.filter((min) => acc >= min).length;
     this.onFinish({
       score: Math.floor(this.score),
       accuracy: acc,

@@ -54,6 +54,8 @@ export default tseslint.config(
       '@stylistic/brace-style': ['error', '1tbs', { allowSingleLine: true }],
       '@stylistic/indent': ['error', 2, { flatTernaryExpressions: true }],
       '@stylistic/no-trailing-spaces': 'error',
+      // ternário dentro de ternário: usar if/else ou uma função com returns
+      'no-nested-ternary': 'error',
       // parâmetros/variáveis começando com _ podem ficar sem uso
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
     },

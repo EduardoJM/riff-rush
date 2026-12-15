@@ -366,10 +366,16 @@ function goTo(name: Page): void {
 
 /** Controle principal de uma página: onde o foco começa. */
 function pageFocusTarget(name: Page): HTMLElement | null {
-  return name === 'diff' ? $('difficulty').querySelector<HTMLElement>('.selected') || $('playBtn')
-    : name === 'results' ? $('againBtn')
-    : name === 'songs' ? $('songList').querySelector<HTMLElement>('.song.selected') || $('songList').querySelector<HTMLElement>('.song')
-    : $('keys').querySelector('button');
+  switch (name) {
+    case 'diff':
+      return $('difficulty').querySelector<HTMLElement>('.selected') || $('playBtn');
+    case 'results':
+      return $('againBtn');
+    case 'songs':
+      return $('songList').querySelector<HTMLElement>('.song.selected') || $('songList').querySelector<HTMLElement>('.song');
+    case 'settings':
+      return $('keys').querySelector('button');
+  }
 }
 
 function menuBack(): void {
@@ -467,6 +473,42 @@ function renderSongList(): void {
   }
 }
 
+/** Linha de dados da música: instrumento, duração e BPM, ou por que não há. */
+function songMeta(loaded: ChartSong | null, err: Error | null): string {
+  if (err) {
+    return err.message;
+  }
+  return loaded
+    ? `${loaded.instrument.label} · ${fmtTime(loaded.length)} · ${Math.round(loaded.bpm)} BPM`
+    : 'Carregando chart…';
+}
+
+/** Recorde da dificuldade, ou por que ela não pode ser jogada (com a explicação em `title`). */
+function diffNote(loaded: ChartSong | null, d: DifficultyKey): { note: string; title: string } {
+  if (!loaded) {
+    return { note: '', title: '' };
+  }
+  if (loaded.incomplete.includes(d)) {
+    return { note: 'inacabada', title: 'Dificuldade inacabada neste chart (quase sem notas)' };
+  }
+  if (!loaded.hasDifficulty(d)) {
+    return { note: 'não tem', title: 'Este chart não tem essa dificuldade' };
+  }
+  const best = getBest(loaded.id, d);
+  return { note: best ? `★ ${best.toLocaleString('pt-BR')}` : '', title: '' };
+}
+
+/** Por que ainda não dá para jogar a música; vazio se dá. */
+function playHint(e: LibraryEntry, loaded: ChartSong | null, err: Error | null): string {
+  if (e.error) {
+    return 'Corrija essa música no songs.json';
+  }
+  if (err) {
+    return 'O chart dessa música não pôde ser lido';
+  }
+  return loaded ? '' : 'Carregando chart…';
+}
+
 function renderDiffPage(): void {
   if (!entry) {
     return;
@@ -481,29 +523,22 @@ function renderDiffPage(): void {
   const charter = (loaded?.charter || (isPlayable(entry) && entry.charter) || '').trim();
   $('heroCharter').textContent = charter ? `Notas por ${charter}` : '';
   $('heroCharter').hidden = !charter || !!err;
-  $('heroMeta').textContent = err ? err.message
-    : loaded ? `${loaded.instrument.label} · ${fmtTime(loaded.length)} · ${Math.round(loaded.bpm)} BPM`
-    : 'Carregando chart…';
+  $('heroMeta').textContent = songMeta(loaded, err);
   $('heroMeta').classList.toggle('bad', !!err);
 
   const diff = playDiff();
   document.querySelectorAll<HTMLButtonElement>('#difficulty button').forEach((b) => {
     const d = b.dataset.diff as DifficultyKey;
     const has = !!loaded && loaded.hasDifficulty(d);
-    const incomplete = !!loaded && loaded.incomplete.includes(d);
     b.disabled = !has;
     b.classList.toggle('selected', has && d === diff);
     find(b, '.diff-lanes').textContent = `${has ? loaded.buildChart(d).lanes : DIFFICULTIES[d].lanes} pistas`;
-    const best = has ? getBest(loaded.id, d) : 0;
-    find(b, '.diff-best').textContent = !loaded ? ''
-      : incomplete ? 'inacabada' : !has ? 'não tem'
-      : best ? `★ ${best.toLocaleString('pt-BR')}` : '';
-    b.title = incomplete ? 'Dificuldade inacabada neste chart (quase sem notas)'
-      : loaded && !has ? 'Este chart não tem essa dificuldade' : '';
+    const { note, title } = diffNote(loaded, d);
+    find(b, '.diff-best').textContent = note;
+    b.title = title;
   });
 
-  const hint = entry.error ? 'Corrija essa música no songs.json'
-    : err ? 'O chart dessa música não pôde ser lido' : !loaded ? 'Carregando chart…' : '';
+  const hint = playHint(entry, loaded, err);
   $<HTMLButtonElement>('playBtn').disabled = !!hint;
   $('playHint').textContent = hint;
   // enquanto o chart carregava os botões estavam desabilitados e o foco se perdeu
@@ -660,7 +695,8 @@ function showResults(r: GameResult): void {
   $('resAcc').textContent = (r.accuracy * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
   $('resStars').innerHTML = '★'.repeat(r.stars) + '<span>' + '★'.repeat(5 - r.stars) + '</span>';
   $('resScore').textContent = r.score.toLocaleString('pt-BR');
-  $('resRecord').textContent = record ? 'NOVO RECORDE!' : prev ? `Recorde: ${prev.toLocaleString('pt-BR')}` : '';
+  const prevText = prev ? `Recorde: ${prev.toLocaleString('pt-BR')}` : '';
+  $('resRecord').textContent = record ? 'NOVO RECORDE!' : prevText;
   const comments = audienceComments(r, record);
   $('resCount').textContent = `· ${comments.length}`;
   $('resFeed').innerHTML = comments.map((cm, i) => {
@@ -781,8 +817,9 @@ function lightning(count = 1): void {
   svg.style.setProperty('--c', Math.random() < 0.5 ? 'var(--cyan)' : 'var(--pink)');
   for (let k = 0; k < count; k++) {
     // em tela larga, nas laterais (fora do celular); em tela estreita, em qualquer lugar
-    const side = k % 2 ? 1 : Math.random() < 0.5 ? 0 : 1;
-    const x = wide ? (side ? 70 + Math.random() * 25 : 5 + Math.random() * 25) : 10 + Math.random() * 80;
+    const right = k % 2 === 1 || Math.random() >= 0.5;
+    const sideX = (right ? 70 : 5) + Math.random() * 25;
+    const x = wide ? sideX : 10 + Math.random() * 80;
     const main = boltPath(x, -2, 55 + Math.random() * 35, 9);
     const lines = [main];
     // galhos saindo do raio principal
@@ -824,6 +861,55 @@ interface AudienceComment {
   likes: number;
 }
 
+/** Comentário sobre a maior sequência sem errar. */
+function comboComment(n: number, r: GameResult): string {
+  if (r.miss === 0 && n === r.total) {
+    return `FULL COMBO! ${pl(n, 'nota', 'notas')} seguidas sem errar NENHUMA. Como??`;
+  }
+  if (n >= 100) {
+    return pick([`Aquela sequência de ${n} notas sem errar me deu arrepio 🤯`,
+      `Contei ${n} notas seguidas sem vacilar. Contei mesmo, sou chato.`]);
+  }
+  return n >= 30
+    ? `Teve um trecho com ${n} notas certinhas em sequência, a galera foi à loucura!`
+    : `A maior sequência foi de ${pl(n, 'nota', 'notas')}… faltou embalar 😅`;
+}
+
+/** Comentário sobre as notas no tempo exato. */
+function perfectComment(p: number, total: number): string {
+  if (p / total >= 0.6) {
+    return pick([`${p} notas cravadas no tempo exato. É um metrônomo humano?`,
+      `Fiquei de olho: ${p} notas PERFEITAS. Respeito.`]);
+  }
+  return p / total >= 0.3
+    ? `${pl(p, 'nota perfeita', 'notas perfeitas')}, o resto foi quase lá. Bonito de ver.`
+    : `Só ${pl(p, 'nota', 'notas')} no tempo certinho… o baterista ficou perdido.`;
+}
+
+/** Comentário sobre as notas um pouco fora do tempo. */
+function goodComment(g: number, total: number): string {
+  if (g === 0) {
+    return 'Nenhuma nota "mais ou menos". Ou cravava, ou cravava.';
+  }
+  if (g / total >= 0.4) {
+    return `${pl(g, 'nota', 'notas')} um tiquinho fora do tempo, mas o feeling tava lá 🎸`;
+  }
+  return `${g === 1 ? 'Uma nota meio atrasada' : `Umas ${g} notas meio atrasadas`}, ninguém percebeu. Só eu.`;
+}
+
+/** Comentário sobre as notas erradas. */
+function missComment(m: number, total: number): string {
+  if (m === 0) {
+    return 'Zero erros. ZERO. Isso foi playback, só pode.';
+  }
+  if (m / total <= 0.05) {
+    return `Errou só ${pl(m, 'nota', 'notas')}, nem deu pra notar.`;
+  }
+  return m / total <= 0.2
+    ? `${pl(m, 'nota ficou', 'notas ficaram')} pelo caminho, mas o show seguiu 💪`
+    : `${pl(m, 'nota errada', 'notas erradas')}… o baixista olhou feio a noite toda.`;
+}
+
 function audienceComments(r: GameResult, record: boolean): AudienceComment[] {
   const total = r.total || 1;
   const list: { text: string; tag: string }[] = [];
@@ -849,33 +935,10 @@ function audienceComments(r: GameResult, record: boolean): AudienceComment[] {
   };
   add(pick(byStars[r.stars]), `Satisfação · ${(r.accuracy * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`);
 
-  const n = r.maxCombo;
-  add(r.miss === 0 && n === r.total ? `FULL COMBO! ${pl(n, 'nota', 'notas')} seguidas sem errar NENHUMA. Como??`
-    : n >= 100 ? pick([`Aquela sequência de ${n} notas sem errar me deu arrepio 🤯`,
-      `Contei ${n} notas seguidas sem vacilar. Contei mesmo, sou chato.`])
-    : n >= 30 ? `Teve um trecho com ${n} notas certinhas em sequência, a galera foi à loucura!`
-    : `A maior sequência foi de ${pl(n, 'nota', 'notas')}… faltou embalar 😅`,
-  `Maior combo · ${n}`);
-
-  const p = r.perfect;
-  add(p / total >= 0.6 ? pick([`${p} notas cravadas no tempo exato. É um metrônomo humano?`,
-    `Fiquei de olho: ${p} notas PERFEITAS. Respeito.`])
-    : p / total >= 0.3 ? `${pl(p, 'nota perfeita', 'notas perfeitas')}, o resto foi quase lá. Bonito de ver.`
-    : `Só ${pl(p, 'nota', 'notas')} no tempo certinho… o baterista ficou perdido.`,
-  `Perfeitos · ${p}`);
-
-  const g = r.good;
-  add(g === 0 ? 'Nenhuma nota "mais ou menos". Ou cravava, ou cravava.'
-    : g / total >= 0.4 ? `${pl(g, 'nota', 'notas')} um tiquinho fora do tempo, mas o feeling tava lá 🎸`
-    : `${g === 1 ? 'Uma nota meio atrasada' : `Umas ${g} notas meio atrasadas`}, ninguém percebeu. Só eu.`,
-  `Bons · ${g}`);
-
-  const m = r.miss;
-  add(m === 0 ? 'Zero erros. ZERO. Isso foi playback, só pode.'
-    : m / total <= 0.05 ? `Errou só ${pl(m, 'nota', 'notas')}, nem deu pra notar.`
-    : m / total <= 0.2 ? `${pl(m, 'nota ficou', 'notas ficaram')} pelo caminho, mas o show seguiu 💪`
-    : `${pl(m, 'nota errada', 'notas erradas')}… o baixista olhou feio a noite toda.`,
-  `Erros · ${m}`);
+  add(comboComment(r.maxCombo, r), `Maior combo · ${r.maxCombo}`);
+  add(perfectComment(r.perfect, total), `Perfeitos · ${r.perfect}`);
+  add(goodComment(r.good, total), `Bons · ${r.good}`);
+  add(missComment(r.miss, total), `Erros · ${r.miss}`);
 
   const names = [...AUDIENCE].sort(() => Math.random() - 0.5);
   return list.map((c, i) => ({
@@ -990,7 +1053,13 @@ bindKeyboard({
   onRelease: (l) => game.release(l),
   onEnergy: () => game.activateEnergy(),
   // Esc: pausa durante a partida; no menu, volta uma página
-  onPause: () => (game.running ? togglePause() : $('menu').classList.contains('hidden') ? null : menuBack()),
+  onPause: () => {
+    if (game.running) {
+      togglePause();
+    } else if (!$('menu').classList.contains('hidden')) {
+      menuBack();
+    }
+  },
   isPlaying: () => game.running && !game.paused,
 });
 
@@ -1027,7 +1096,14 @@ function focusedControl(where: NavScreen): HTMLElement | null {
   if (el instanceof HTMLElement && screenControls(where).includes(el)) {
     return el;
   }
-  return where === 'pause' ? $('resumeBtn') : where === 'home' ? $('homePlay') : pageFocusTarget(page);
+  switch (where) {
+    case 'pause':
+      return $('resumeBtn');
+    case 'home':
+      return $('homePlay');
+    case 'menu':
+      return pageFocusTarget(page);
+  }
 }
 
 /** Usuário navegando por teclado/controle: mostra o anel de foco. Um clique esconde. */
