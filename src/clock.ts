@@ -20,6 +20,11 @@ const SLEW = 0.5;           // abaixo disso, corrige variando a velocidade em at
 // hora marcada o relógio segue andando por até GRACE s, supondo que o vídeo já
 // começou, em vez de parar as notas esperando o aviso.
 const GRACE = 0.5;
+const STALL_AFTER = 0.5;    // s com o vídeo parado sozinho antes de pedir o play de novo
+const STABLE_AFTER = 5;     // s tocando sem parar para esquecer as paradas anteriores
+const MAX_STALLS = 3;       // paradas seguidas até pedir um clique no vídeo
+const MAX_DRIFT = 3;        // diferença (s) que indica vídeo no ponto errado: volta o vídeo, não as notas
+const RETRY_SEEK = 1.5;     // s de espera entre pedidos para voltar o vídeo
 
 export type ClockPhase = 'loading' | 'preroll' | 'starting' | 'playing' | 'stopped';
 
@@ -52,6 +57,12 @@ export class VideoClock {
   playRequested: boolean;
   startReq = 0;
   lastPlayReq = 0;
+  private lastSeekReq = -Infinity;
+  /** quando o vídeo começou a tocar (s) */
+  private playingSince = 0;
+  /** desde quando o vídeo está parado sem ninguém pedir, ou null */
+  private stalledAt: number | null = null;
+  private stalls = 0;
 
   constructor(video: VideoPlayer, { startInVideo, leadIn, onBlocked, onPlaying }: VideoClockOptions) {
     this.video = video;
@@ -105,9 +116,16 @@ export class VideoClock {
   /** Confere se o vídeo já começou; se não, insiste e, no limite, pede um clique. */
   private _checkStarted(now: number): boolean {
     const v = this.video;
-    // só confia no tempo do vídeo quando ele já está no ponto pedido
-    if (v.isPlaying && v.time() >= this.videoFrom - 1) {
+    if (v.isPlaying) {
+      // só começa com o vídeo no ponto certo; senão as notas pulariam junto com ele
+      const expected = Math.max(this.videoFrom, this.songTime + this.startInVideo);
+      if (Math.abs(v.time() - expected) > MAX_DRIFT) {
+        this._seekBack(now, expected);
+        return false;
+      }
       this.phase = 'playing';
+      this.playingSince = now;
+      this.stalledAt = null;
       v.notePlayLatency(v.startDelay(now - this.startReq, this.videoFrom));
       v.setClickable(false);
       this.onPlaying?.();
@@ -126,6 +144,41 @@ export class VideoClock {
       }
     }
     return false;
+  }
+
+  /** Leva o vídeo de volta ao ponto das notas (com intervalo entre os pedidos). */
+  private _seekBack(now: number, to: number): void {
+    if (now - this.lastSeekReq > RETRY_SEEK) {
+      this.lastSeekReq = now;
+      this.video.seek(to);
+    }
+  }
+
+  /**
+   * O vídeo parou sem o jogo pedir (navegador, YouTube): pede o play de novo.
+   * Se continuar parando, mostra o aviso para clicar no vídeo.
+   */
+  private _checkStalled(now: number): void {
+    const v = this.video;
+    if (v.isPlaying || v.isBuffering || v.ended) {
+      this.stalledAt = null;
+      if (v.isPlaying && now - this.playingSince > STABLE_AFTER) {
+        this.stalls = 0;
+      }
+      return;
+    }
+    this.stalledAt ??= now;
+    if (now - this.stalledAt < STALL_AFTER) {
+      return;
+    }
+    this.stalledAt = null;
+    this.stalls++;
+    this._requestPlay(now);
+    if (this.stalls >= MAX_STALLS) {
+      this.blockedShown = true;
+      v.setClickable(true);
+      this.onBlocked?.();
+    }
   }
 
   /** Avança o relógio; chamar uma vez por frame. */
@@ -159,8 +212,18 @@ export class VideoClock {
         break;
 
       case 'playing': {
+        this._checkStalled(now);
+        if (this.phase !== 'playing') {
+          break;
+        }
         const target = this.video.time() - this.startInVideo;
-        if (Math.abs(target - this.songTime) > SNAP) {
+        // dt entra na conta porque, se a aba engasgou, o vídeo andou esse tempo de verdade
+        if (Math.abs(target - this.songTime) - dt > MAX_DRIFT) {
+          this.phase = 'starting'; // as notas esperam o vídeo voltar para o lugar
+          this.startReq = this.lastPlayReq = now;
+          this.blockedShown = false;
+          this._seekBack(now, Math.max(0, this.songTime + this.startInVideo));
+        } else if (Math.abs(target - this.songTime) > SNAP) {
           this.songTime = target; // seek ou vídeo travou muito: pula
         } else if (this.video.isPlaying) {
           // segue o vídeo sem saltos: anda dt e corrige a diferença aos poucos,
@@ -190,7 +253,7 @@ export class VideoClock {
 
   pause(): void {
     this.paused = true;
-    if (this.phase === 'playing' || this.phase === 'starting') {
+    if (this.playRequested) { // inclui o play pedido ainda durante a contagem
       this.video.pause();
     }
   }
@@ -202,8 +265,8 @@ export class VideoClock {
     this.paused = false;
     const now = performance.now() / 1000;
     this.last = now;
-    if (this.phase === 'playing' || this.phase === 'starting') {
-      this._requestPlay(now);
+    if (this.playRequested) {
+      this._requestPlay(now, this.phase === 'preroll' ? 'preroll' : 'starting');
     }
   }
 

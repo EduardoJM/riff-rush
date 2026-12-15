@@ -8,6 +8,13 @@ const PRELOAD_SECONDS = 8; // quanto do vídeo deixar no buffer antes da partida
 const SNAP = 0.25;   // diferença (s) a partir da qual o relógio pula direto para o tempo do vídeo
 const BLEND = 0.12;  // fração da diferença corrigida por amostra (suaviza o tremor)
 
+/** O preparo foi abandonado: a partida acabou ou outra começou. */
+export class PrepareCancelled extends Error {
+  constructor() {
+    super('Carregamento do vídeo cancelado');
+  }
+}
+
 export class VideoPlayer {
   readonly wrap: HTMLElement;
   player: YT.Player | null;
@@ -21,6 +28,15 @@ export class VideoPlayer {
   /** último tempo bruto informado pelo YouTube */
   prevRaw: number;
   playLatency: number;
+  /** criação do player em andamento ou concluída (um só para o jogo todo) */
+  private creating: Promise<YT.Player> | null = null;
+  /**
+   * Preparo atual. Cada prepare() e stop() troca o número; um preparo antigo
+   * percebe e para, em vez de pausar e voltar o vídeo da partida seguinte.
+   */
+  private run = 0;
+  /** o vídeo estava tocando na última leitura do tempo */
+  private wasPlaying = false;
 
   constructor(wrap: HTMLElement) {
     this.wrap = wrap;
@@ -60,8 +76,15 @@ export class VideoPlayer {
   /** Deixa o vídeo clicável (necessário quando o navegador bloqueia o play automático). */
   setClickable(on: boolean): void { this.wrap.classList.toggle('clickable', on); }
 
-  /** Espera uma condição (verificada a cada 50 ms); falha só se o vídeo der erro. */
-  private async _waitFor(cond: () => boolean, ms: number, step = 50): Promise<boolean> {
+  /** Interrompe o preparo `run` se ele não for mais o atual. */
+  private _checkRun(run: number): void {
+    if (run !== this.run) {
+      throw new PrepareCancelled();
+    }
+  }
+
+  /** Espera uma condição (verificada a cada 50 ms); falha se o vídeo der erro ou o preparo for cancelado. */
+  private async _waitFor(run: number, cond: () => boolean, ms: number, step = 50): Promise<boolean> {
     const t0 = performance.now();
     while (performance.now() - t0 < ms) {
       if (this.error) {
@@ -71,6 +94,7 @@ export class VideoPlayer {
         return true;
       }
       await new Promise((r) => setTimeout(r, step));
+      this._checkRun(run);
     }
     if (this.error) {
       throw new Error(this.error);
@@ -80,6 +104,7 @@ export class VideoPlayer {
 
   /**
    * Carrega o vídeo e deixa ele pronto para tocar na hora, parado em startSeconds.
+   * Falha com PrepareCancelled se stop() ou outro prepare() for chamado antes do fim.
    * @param onProgress progresso do pré-carregamento (0–1)
    */
   async prepare(
@@ -88,46 +113,59 @@ export class VideoPlayer {
     volume: number,
     onProgress?: (p: number) => void,
   ): Promise<void> {
+    const run = ++this.run;
     this.error = null;
     this.show();
-    const YT = await loadApi();
-    let player = this.player;
-    if (!player) {
-      const target = this.wrap.querySelector<HTMLElement>('.yt-target');
-      if (!target) {
-        throw new Error('Elemento .yt-target não encontrado');
-      }
-      player = await new Promise<YT.Player>((resolve) => {
-        const p: YT.Player = new YT.Player(target, {
-          width: '100%',
-          height: '100%',
-          playerVars: {
-            controls: 0, disablekb: 1, modestbranding: 1, rel: 0, playsinline: 1,
-            iv_load_policy: 3, fs: 0,
-          },
-          events: {
-            onReady: () => { this.ready = true; resolve(p); },
-            onError: (e) => {
-              // 101 e 150: o dono do vídeo bloqueou a exibição incorporada
-              const code: number = e.data;
-              this.error = code === 101 || code === 150
-                ? 'O dono desse vídeo não permite que ele seja exibido em outros sites.'
-                : 'Não foi possível tocar esse vídeo do YouTube.';
-            },
-          },
-        });
-        this.player = p;
-      });
-    }
+    const player = await this._getPlayer();
+    this._checkRun(run);
     this.videoId = videoId;
     this.setVolume(volume);
     player.cueVideoById({ videoId, startSeconds: Math.max(0, startSeconds) });
     // espera ESTE vídeo ficar pronto (o player vazio também diz "cued")
-    await this._waitFor(() => this.state === YouTubeState.Cued && this.loadedId() === videoId, 10000);
-    await this._preload(player, Math.max(0, startSeconds), volume, onProgress);
+    await this._waitFor(run, () => this.state === YouTubeState.Cued && this.loadedId() === videoId, 10000);
+    await this._preload(run, player, Math.max(0, startSeconds), volume, onProgress);
     this.anchor = Math.max(0, startSeconds);
     this.stamp = performance.now() / 1000;
     this.prevRaw = -1;
+    this.wasPlaying = false;
+  }
+
+  /** Cria o player na primeira vez; depois devolve sempre o mesmo. */
+  private _getPlayer(): Promise<YT.Player> {
+    this.creating ??= this._createPlayer().catch((e: unknown) => {
+      this.creating = null; // sem internet: a próxima partida tenta de novo
+      throw e;
+    });
+    return this.creating;
+  }
+
+  private async _createPlayer(): Promise<YT.Player> {
+    const YT = await loadApi();
+    const target = this.wrap.querySelector<HTMLElement>('.yt-target');
+    if (!target) {
+      throw new Error('Elemento .yt-target não encontrado');
+    }
+    return new Promise<YT.Player>((resolve) => {
+      const p: YT.Player = new YT.Player(target, {
+        width: '100%',
+        height: '100%',
+        playerVars: {
+          controls: 0, disablekb: 1, modestbranding: 1, rel: 0, playsinline: 1,
+          iv_load_policy: 3, fs: 0,
+        },
+        events: {
+          onReady: () => { this.ready = true; resolve(p); },
+          onError: (e) => {
+            // 101 e 150: o dono do vídeo bloqueou a exibição incorporada
+            const code: number = e.data;
+            this.error = code === 101 || code === 150
+              ? 'O dono desse vídeo não permite que ele seja exibido em outros sites.'
+              : 'Não foi possível tocar esse vídeo do YouTube.';
+          },
+        },
+      });
+      this.player = p;
+    });
   }
 
   /**
@@ -137,6 +175,7 @@ export class VideoPlayer {
    * (Play mudo é sempre permitido pelos navegadores, mesmo sem clique.)
    */
   private async _preload(
+    run: number,
     p: YT.Player,
     from: number,
     volume: number,
@@ -148,40 +187,50 @@ export class VideoPlayer {
       p.playVideo();
       onProgress?.(0);
       // 1) começa a tocar = primeiros dados chegaram
-      await this._waitFor(() => this.isPlaying, 10000);
+      await this._waitFor(run, () => this.isPlaying, 10000);
       // 2) enche o buffer alguns segundos à frente
       const dur = p.getDuration() || 0;
       const target = dur ? Math.min(dur, from + PRELOAD_SECONDS) : from + PRELOAD_SECONDS;
-      await this._waitFor(() => {
+      await this._waitFor(run, () => {
         const loaded = (p.getVideoLoadedFraction?.() || 0) * dur;
         onProgress?.(Math.max(0, Math.min(1, (loaded - from) / (target - from))));
         return !dur || loaded >= target - 0.25;
       }, 8000);
       // 3) pausa e volta ao ponto inicial (dentro do que já está no buffer)
-      await this._rewind(p, from);
+      await this._rewind(run, p, from);
       // 4) mede quanto o play leva para reagir com o buffer cheio; o relógio
       //    usa isso para pedir o play da partida com antecedência
       const t1 = performance.now();
       p.playVideo();
-      if (await this._waitFor(() => this.isPlaying, 3000, 10)) {
+      if (await this._waitFor(run, () => this.isPlaying, 3000, 10)) {
         this.playLatency = Math.min(1.5, this.startDelay((performance.now() - t1) / 1000, from));
       }
-      await this._rewind(p, from);
+      await this._rewind(run, p, from);
       onProgress?.(1);
     } finally {
-      p.unMute();
-      p.setVolume(Math.round(volume));
-      this.wrap.classList.remove('preloading');
+      // cancelado: o player já é da próxima partida (ou foi parado), não mexe nele
+      if (run === this.run) {
+        p.unMute();
+        p.setVolume(Math.round(volume));
+        this.wrap.classList.remove('preloading');
+      }
     }
   }
 
-  private async _rewind(p: YT.Player, from: number): Promise<void> {
-    p.pauseVideo();
-    p.seekTo(from, true);
-    await this._waitFor(
-      () => !this.isPlaying && !this.isBuffering && Math.abs(p.getCurrentTime() - from) < 0.3,
-      4000,
-    );
+  /** Pausa e volta a `from`; insiste, porque o YouTube às vezes ignora o pedido. */
+  private async _rewind(run: number, p: YT.Player, from: number): Promise<void> {
+    for (let i = 0; i < 4; i++) {
+      p.pauseVideo();
+      p.seekTo(from, true);
+      const done = await this._waitFor(
+        run,
+        () => !this.isPlaying && !this.isBuffering && Math.abs(p.getCurrentTime() - from) < 0.3,
+        1500,
+      );
+      if (done) {
+        return;
+      }
+    }
   }
 
   /** ID do vídeo carregado no player (pela URL que o próprio player informa). */
@@ -219,9 +268,19 @@ export class VideoPlayer {
     if (this.ready) {
       this.player?.pauseVideo();
     }
+    this.wasPlaying = false;
+  }
+
+  /** Leva o vídeo para um ponto (s). */
+  seek(to: number): void {
+    if (this.ready) {
+      this.player?.seekTo(to, true);
+    }
   }
 
   stop(): void {
+    this.run++; // cancela o preparo em andamento
+    this.wrap.classList.remove('preloading');
     if (this.ready) {
       this.player?.pauseVideo();
     }
@@ -239,8 +298,18 @@ export class VideoPlayer {
     if (!this.ready || !this.player) {
       return this.anchor;
     }
-    const raw = this.player.getCurrentTime();
+    const current = this.player.getCurrentTime();
+    const raw = Number.isFinite(current) ? current : this.anchor; // durante trocas o player pode não saber
     if (!this.isPlaying) {
+      this.wasPlaying = false;
+      this.anchor = raw;
+      this.stamp = now;
+      this.prevRaw = raw;
+      return raw;
+    }
+    if (!this.wasPlaying) {
+      // acabou de (re)começar: o tempo parado desde a última leitura não conta
+      this.wasPlaying = true;
       this.anchor = raw;
       this.stamp = now;
       this.prevRaw = raw;
