@@ -86,6 +86,8 @@
           <!-- médio e anelar: pontas aparecendo na borda direita, por trás do celular -->
           <g transform="rotate(5 100 159.25)"><path class="skin" d="M88 150 L104 150.4 C110 150.8 114 154.75 114 159.25 C114 163.75 110 168.1 104 168.3 L88 168.5 Z" /><path class="shade" d="M88 165 L104 164.5 C109 164.3 112.5 162.25 113.6 160.85 C113.2 164.25 109.5 168.1 104 168.3 L88 168.5 Z" /><path class="nail" d="M102 150.9 C108 151 112 152.6 113.2 155 C110 153.4 106 153 102 153.2 Z" /></g>
           <g transform="rotate(8 100 181)"><path class="skin" d="M88 172 L102 172.4 C108 172.8 112 176.5 112 181 C112 185.5 108 189.6 102 189.8 L88 190 Z" /><path class="shade" d="M88 186.5 L102 186 C107 185.8 110.5 184 111.6 182.6 C111.2 186 107.5 189.6 102 189.8 L88 190 Z" /><path class="nail" d="M100 172.9 C106 173 110 174.6 111.2 177 C108 175.4 104 175 100 175.2 Z" /></g>
+          <!-- palma por trás do canto arredondado do celular -->
+          <path class="skin" d="M-4 188 L16 192 L12 211 C9.5 216 8 222 7 228 L-4 228 Z" />
           <!-- mindinho apoiando o celular por baixo -->
           <g transform="rotate(-7 55 214)">
             <path class="skin" d="M0 204.5 L63 206 C69.5 206.3 74 209.6 74 214 C74 218.6 69.5 221.6 63.5 221.6 C52 222.6 38 223.6 0 221.5 Z" />
@@ -215,16 +217,20 @@
 
         <!-- mão segurando o celular: palma e polegar na frente dele -->
         <svg class="hand hand-front" viewBox="-120 40 260 300" preserveAspectRatio="none" aria-hidden="true">
+          <!-- deslocada para a esquerda: a mão encosta na borda do celular sem cobrir a moldura -->
+          <g transform="translate(-3.4 0)">
+          <!-- o contorno desvia do canto do celular (x 0, y 210): só o polegar passa por cima da tela -->
           <!-- antebraço, mão, indicador dobrando atrás da borda e polegar sobre a tela -->
           <path class="skin" d="M-125 350 C-95 312 -76 284 -62 262 C-52 246 -44 222 -41 202
             C-39 188 -40 174 -35 164 C-31 155 -23 146 -13 138 C-7 133 -2 129 2.2 129 L2.2 164 C2.6 167 4 168 7 168.4
             C18 170 28 171 36 173 C46 175.5 54 178 59 183.5 C62.5 188.5 59.5 196 53 197
-            C44 198 36 199 30 201 C22 203 14 206 8 209 C12 215 16 222 18 232
-            C20 248 14 270 2 292 C-6 306 -20 330 -40 360 Z" />
+            C44 197.6 30 196 20 194 C12 192.5 8 191 2.2 190.5
+            L2.2 198 C2.2 205.5 7 211 12 211.2 C12.5 218 11.5 226 10 234
+            C8 250 2 270 -8 292 C-16 306 -28 330 -48 360 Z" />
           <!-- sombras: antebraço, vão entre indicador e polegar, embaixo do polegar, borda da palma -->
           <path class="shade" d="M-125 350 C-95 312 -76 284 -62 262 L-55 267 C-69 290 -86 318 -110 352 Z" />
-                    <path class="shade under" d="M3 193 C14 197.5 24 199.5 30 201 C22 203 14 206 8 209 C5.5 205 3.5 199 3 193 Z" />
-          <path class="shade" d="M18 232 C20 248 14 270 2 292 C-6 306 -20 330 -40 360 L-54 360 C-32 328 -16 300 -5 276 C3 258 10 244 18 232 Z" />
+          <path class="shade under" d="M2.2 190.5 C14 189.5 34 194 53 197 C44 197.6 30 196 20 194 C12 192.5 8 191 2.2 190.5 Z" />
+          <path class="shade" d="M10 234 C8 250 2 270 -8 292 C-16 306 -28 330 -48 360 L-62 360 C-40 328 -25 300 -14 276 C-6 258 2 246 10 234 Z" />
           <!-- luz: dorso do polegar e nó do indicador -->
           <path class="light" d="M5 171.5 C18 172.5 28 173.5 36 175.5 C45 177.8 51 180 55.5 183.5 C50 182.4 44 181 36 179.4 C26 177.4 15 175 5 171.5 Z" />
           <ellipse class="light knuckle" cx="-31" cy="164" rx="2.4" ry="5.5" transform="rotate(30 -31 164)" />
@@ -236,6 +242,7 @@
           <!-- unha do polegar -->
           <path class="nail" d="M45 177.8 C50 177.3 55 178.8 57.5 182.8 C59 186.2 57 190 53 190.5 C49 190.6 46 188.2 44.8 184.8 C44 182 44 179.3 45 177.8 Z" />
           <path class="nail-edge" d="M55.4 181.2 C57.6 183.8 57.9 187.2 56 189.6 L54.8 188.8 C56.2 186.7 56 184 54.4 182 Z" />
+          </g>
         </svg>
       </div>
      </div>
