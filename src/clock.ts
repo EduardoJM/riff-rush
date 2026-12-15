@@ -23,6 +23,7 @@ const GRACE = 0.5;
 const STALL_AFTER = 0.5;    // s com o vídeo parado sozinho antes de pedir o play de novo
 const STABLE_AFTER = 5;     // s tocando sem parar para esquecer as paradas anteriores
 const MAX_STALLS = 3;       // paradas seguidas até pedir um clique no vídeo
+const BUFFER_LIMIT = 20;    // s carregando sem parar até desistir do player e abrir outro
 const MAX_DRIFT = 3;        // diferença (s) que indica vídeo no ponto errado: volta o vídeo, não as notas
 const RETRY_SEEK = 1.5;     // s de espera entre pedidos para voltar o vídeo
 
@@ -37,6 +38,8 @@ export interface VideoClockOptions {
   onBlocked?: () => void;
   /** o vídeo começou a tocar de fato */
   onPlaying?: () => void;
+  /** o vídeo falhou no meio da partida e não deu para carregar de novo */
+  onError?: (err: unknown) => void;
 }
 
 export class VideoClock {
@@ -45,6 +48,9 @@ export class VideoClock {
   readonly leadIn: number;
   onBlocked?: () => void;
   onPlaying?: () => void;
+  onError?: (err: unknown) => void;
+  /** vídeo e volume pedidos em load(), para poder carregar de novo */
+  private source: { id: string; volume: number } | null = null;
   readonly videoFrom: number;
   readonly prerollEnd: number;
   /** tempo da música (s); negativo durante a contagem */
@@ -63,13 +69,16 @@ export class VideoClock {
   /** desde quando o vídeo está parado sem ninguém pedir, ou null */
   private stalledAt: number | null = null;
   private stalls = 0;
+  /** desde quando o vídeo está carregando dados, ou null */
+  private bufferingAt: number | null = null;
 
-  constructor(video: VideoPlayer, { startInVideo, leadIn, onBlocked, onPlaying }: VideoClockOptions) {
+  constructor(video: VideoPlayer, { startInVideo, leadIn, onBlocked, onPlaying, onError }: VideoClockOptions) {
     this.video = video;
     this.startInVideo = startInVideo;
     this.leadIn = leadIn;
     this.onBlocked = onBlocked;
     this.onPlaying = onPlaying;
+    this.onError = onError;
     // o vídeo começa leadIn segundos antes da música (ou no 0, se não der)
     this.videoFrom = Math.max(0, startInVideo - leadIn);
     this.prerollEnd = this.videoFrom - startInVideo; // ≥ −leadIn
@@ -83,12 +92,43 @@ export class VideoClock {
   }
 
   async load(videoId: string, volume: number): Promise<void> {
+    this.source = { id: videoId, volume };
     await this.video.prepare(videoId, this.videoFrom, volume, (p) => (this.loadProgress = p));
     if (this.phase !== 'loading') {
       return;
     } // partida encerrada no meio do carregamento
     this.phase = 'preroll';
     this.last = performance.now() / 1000;
+  }
+
+  /** O player quebrou no meio da partida: carrega o vídeo de novo e continua de onde as notas pararam. */
+  private async _reload(): Promise<void> {
+    if (!this.source) {
+      return;
+    }
+    this.phase = 'loading';
+    this.bufferingAt = null;
+    this.loadProgress = 0;
+    this.playRequested = false;
+    this.video.setClickable(false);
+    this.video.discardPlayer(); // já se sabe que este não responde
+    const from = Math.max(this.videoFrom, this.songTime + this.startInVideo);
+    try {
+      await this.video.prepare(this.source.id, from, this.source.volume, (p) => (this.loadProgress = p));
+    } catch (e) {
+      if (this.phase === 'loading') {
+        this.onError?.(e);
+      }
+      return;
+    }
+    if (this.phase !== 'loading') {
+      return;
+    } // partida encerrada no meio do carregamento
+    this.phase = 'starting';
+    this.playRequested = true; // pausado: o resume() pede o play
+    if (!this.paused) {
+      this._requestPlay(performance.now() / 1000);
+    }
   }
 
   get ended(): boolean {
@@ -136,6 +176,11 @@ export class VideoClock {
         this.lastPlayReq = now;
         v.play();
       }
+      if (now - this.startReq > BLOCKED_AFTER && v.broken) {
+        // não é bloqueio do navegador: o player está sem vídeo, clicar não adianta
+        void this._reload();
+        return false;
+      }
       if (now - this.startReq > BLOCKED_AFTER && !this.blockedShown) {
         // navegador bloqueou o play com som: precisa de um clique no vídeo
         this.blockedShown = true;
@@ -174,11 +219,20 @@ export class VideoClock {
     this.stalledAt = null;
     this.stalls++;
     this._requestPlay(now);
-    if (this.stalls >= MAX_STALLS) {
+    if (this.stalls >= MAX_STALLS && !v.broken) {
       this.blockedShown = true;
       v.setClickable(true);
       this.onBlocked?.();
     }
+  }
+
+  private _bufferingTooLong(now: number): boolean {
+    if ((this.phase !== 'playing' && this.phase !== 'starting') || !this.video.isBuffering) {
+      this.bufferingAt = null;
+      return false;
+    }
+    this.bufferingAt ??= now;
+    return now - this.bufferingAt > BUFFER_LIMIT;
   }
 
   /** Avança o relógio; chamar uma vez por frame. */
@@ -187,6 +241,11 @@ export class VideoClock {
     const dt = now - this.last;
     this.last = now;
     if (this.paused) {
+      return this.songTime;
+    }
+
+    if (this._bufferingTooLong(now)) {
+      void this._reload();
       return this.songTime;
     }
 
@@ -263,6 +322,7 @@ export class VideoClock {
       return;
     }
     this.paused = false;
+    this.bufferingAt = null;
     const now = performance.now() / 1000;
     this.last = now;
     if (this.playRequested) {

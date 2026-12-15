@@ -484,7 +484,7 @@ export class Game {
       return `Carregando vídeo…${c.loadProgress > 0 ? ' ' + Math.round(c.loadProgress * 100) + '%' : ''}`;
     }
     if (c.blocked) {
-      return 'Clique no vídeo para começar ▶';
+      return 'O navegador bloqueou o som: clique no vídeo para começar ▶';
     }
     if (c.waiting) {
       return 'Carregando…';

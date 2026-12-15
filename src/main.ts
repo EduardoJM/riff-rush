@@ -646,15 +646,16 @@ function startGame(): void {
   hud.judge('', '');
   stage.setVideoMode(true);
 
-  const clock = new VideoClock(video, { startInVideo: vid.offset || 0, leadIn: LEAD_IN });
-  game.start(clock);
-  clock.load(vid.id, VOLUME).catch((err: unknown) => {
+  const onError = (err: unknown): void => {
     if (game.clock !== clock) {
       return;
     } // partida já foi trocada
     toast((err instanceof Error && err.message) || 'Não foi possível carregar o vídeo.', 6000);
     toMenu();
-  });
+  };
+  const clock = new VideoClock(video, { startInVideo: vid.offset || 0, leadIn: LEAD_IN, onError });
+  game.start(clock);
+  clock.load(vid.id, VOLUME).catch(onError);
 }
 
 function togglePause(): void {

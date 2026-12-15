@@ -5,6 +5,12 @@ import type { Rect } from './utils/math/rect.ts';
 import { loadApi, parseYouTubeId, YouTubeState } from './integrations/youtube.ts';
 
 const PRELOAD_SECONDS = 8; // quanto do vídeo deixar no buffer antes da partida
+// Às vezes o player falha ao buscar o vídeo e fica preto para sempre; só um
+// player novo resolve. Espera (ms) pelo começo do vídeo em cada tentativa:
+const START_TIMEOUTS: readonly number[] = [8000, 12000, 16000];
+const CREATE_TIMEOUT = 15000; // ms esperando o player do YouTube abrir
+/** erros do YouTube em que tentar de novo não adianta: vídeo não existe ou não pode ser incorporado */
+const FATAL_ERRORS: readonly number[] = [100, 101, 150];
 const SNAP = 0.25;   // diferença (s) a partir da qual o relógio pula direto para o tempo do vídeo
 const BLEND = 0.12;  // fração da diferença corrigida por amostra (suaviza o tremor)
 
@@ -21,6 +27,8 @@ export class VideoPlayer {
   ready: boolean;
   videoId: string | null;
   error: string | null;
+  /** o erro é do próprio vídeo: não adianta tentar de novo */
+  private fatal = false;
   /** último tempo suavizado do vídeo (s) */
   anchor: number;
   /** momento (s, performance.now) em que anchor foi calculado */
@@ -114,20 +122,70 @@ export class VideoPlayer {
     onProgress?: (p: number) => void,
   ): Promise<void> {
     const run = ++this.run;
-    this.error = null;
     this.show();
+    for (const timeout of START_TIMEOUTS) {
+      try {
+        if (await this._tryPrepare(run, videoId, startSeconds, volume, timeout, onProgress)) {
+          return;
+        }
+      } catch (e) {
+        if (e instanceof PrepareCancelled || this.fatal) {
+          throw e;
+        }
+        console.warn('o vídeo não carregou', e);
+      }
+      this._checkRun(run);
+      this.discardPlayer();
+    }
+    throw new Error('O YouTube não carregou o vídeo. Confira a internet (ou o bloqueador de anúncios) e tente de novo.');
+  }
+
+  /** O player não tem vídeo nenhum para mostrar: falhou ao carregar ou deu erro. */
+  get broken(): boolean {
+    return !!this.error || this.state === YouTubeState.Unstarted || this.state === YouTubeState.Cued;
+  }
+
+  /** Joga fora o player que falhou; o próximo _getPlayer() cria outro. */
+  discardPlayer(): void {
+    try {
+      this.player?.destroy();
+    } catch (e) {
+      console.warn('falha ao fechar o player do YouTube', e);
+    }
+    this.player = null;
+    this.creating = null;
+    this.ready = false;
+    const target = document.createElement('div');
+    target.className = 'yt-target';
+    this.wrap.replaceChildren(target);
+  }
+
+  /** Uma tentativa de prepare(); false se o vídeo não chegou a tocar em `timeout` ms. */
+  private async _tryPrepare(
+    run: number,
+    videoId: string,
+    startSeconds: number,
+    volume: number,
+    timeout: number,
+    onProgress?: (p: number) => void,
+  ): Promise<boolean> {
+    this.error = null;
+    this.fatal = false;
     const player = await this._getPlayer();
     this._checkRun(run);
     this.videoId = videoId;
     this.setVolume(volume);
     player.cueVideoById({ videoId, startSeconds: Math.max(0, startSeconds) });
     // espera ESTE vídeo ficar pronto (o player vazio também diz "cued")
-    await this._waitFor(run, () => this.state === YouTubeState.Cued && this.loadedId() === videoId, 10000);
-    await this._preload(run, player, Math.max(0, startSeconds), volume, onProgress);
+    await this._waitFor(run, () => this.state === YouTubeState.Cued && this.loadedId() === videoId, 5000);
+    if (!await this._preload(run, player, Math.max(0, startSeconds), volume, timeout, onProgress)) {
+      return false;
+    }
     this.anchor = Math.max(0, startSeconds);
     this.stamp = performance.now() / 1000;
     this.prevRaw = -1;
     this.wasPlaying = false;
+    return true;
   }
 
   /** Cria o player na primeira vez; depois devolve sempre o mesmo. */
@@ -145,7 +203,8 @@ export class VideoPlayer {
     if (!target) {
       throw new Error('Elemento .yt-target não encontrado');
     }
-    return new Promise<YT.Player>((resolve) => {
+    return new Promise<YT.Player>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('O player do YouTube não respondeu.')), CREATE_TIMEOUT);
       const p: YT.Player = new YT.Player(target, {
         width: '100%',
         height: '100%',
@@ -154,10 +213,20 @@ export class VideoPlayer {
           iv_load_policy: 3, fs: 0,
         },
         events: {
-          onReady: () => { this.ready = true; resolve(p); },
+          onReady: () => {
+            clearTimeout(timer);
+            if (this.player === p) { // não foi descartado enquanto abria
+              this.ready = true;
+              resolve(p);
+            }
+          },
           onError: (e) => {
+            if (this.player !== p) {
+              return;
+            }
             // 101 e 150: o dono do vídeo bloqueou a exibição incorporada
             const code: number = e.data;
+            this.fatal = FATAL_ERRORS.includes(code);
             this.error = code === 101 || code === 150
               ? 'O dono desse vídeo não permite que ele seja exibido em outros sites.'
               : 'Não foi possível tocar esse vídeo do YouTube.';
@@ -179,15 +248,19 @@ export class VideoPlayer {
     p: YT.Player,
     from: number,
     volume: number,
+    timeout: number,
     onProgress?: (p: number) => void,
-  ): Promise<void> {
+  ): Promise<boolean> {
     this.wrap.classList.add('preloading');
     try {
       p.mute();
       p.playVideo();
       onProgress?.(0);
-      // 1) começa a tocar = primeiros dados chegaram
-      await this._waitFor(run, () => this.isPlaying, 10000);
+      // 1) começa a tocar = primeiros dados chegaram. Mudo o navegador nunca
+      //    bloqueia o play: se não tocou, é porque o vídeo não carregou
+      if (!await this._waitFor(run, () => this.isPlaying, timeout)) {
+        return false;
+      }
       // 2) enche o buffer alguns segundos à frente
       const dur = p.getDuration() || 0;
       const target = dur ? Math.min(dur, from + PRELOAD_SECONDS) : from + PRELOAD_SECONDS;
@@ -207,6 +280,7 @@ export class VideoPlayer {
       }
       await this._rewind(run, p, from);
       onProgress?.(1);
+      return true;
     } finally {
       // cancelado: o player já é da próxima partida (ou foi parado), não mexe nele
       if (run === this.run) {
