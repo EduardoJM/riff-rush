@@ -76,6 +76,9 @@ const DESPAWN = 3.5;   // profundidade (negativa) em que notas somem
 const CAM = 8;         // distância da "câmera" à linha de acerto
 const FOG_NEAR = 28;
 const FOG_FAR = 66;
+const SHOWCASE_MIN_W = 1100; // a partir dessa largura (px) a pista fica ao lado do texto da tela inicial (igual ao CSS)
+const SHOWCASE_CX = 0.76;    // centro da pista na tela inicial (fração da largura)
+const SHOWCASE_W = 0.48;     // largura da pista na tela inicial (fração da largura)
 const BG = '#07020f';
 const ENERGY = '#52f3ff';
 const MULT_CSS: readonly string[] = ['#b9a8ff', '#b9a8ff', '#ffa31a', '#3dff7a', '#d04dff'];
@@ -149,6 +152,8 @@ export class Stage {
   bolts: Bolt[];
   boltFlash: number;
   videoMode: boolean;
+  /** tela inicial: a pista vai para a direita, abrindo espaço para o texto */
+  private showcase = false;
   stars: Star[];
   /** rise do frame anterior, para tremer a tela quando a pista chega no lugar */
   private lastRise = 1;
@@ -209,12 +214,11 @@ export class Stage {
     this.H = window.innerHeight;
     this.canvas.width = Math.round(this.W * this.dpr);
     this.canvas.height = Math.round(this.H * this.dpr);
-    this.cx = this.W / 2;
+    const { cx, P } = this._target();
+    this.cx = cx;
     this.sy = this.H * 0.8;   // linha de acerto
     this.hy = this.H * 0.3;   // horizonte
-    // pixels por unidade na linha de acerto: a pista de 5 pistas cabe na tela
-    const fit = Math.min(this.W * 0.94, this.H * 1.1) / (5 * LANE_W + 0.3);
-    this.P = Math.min(fit, 140);
+    this.P = P;
     // em telas em pé o horizonte sobe para dar mais pista visível
     if (this.W < this.H) {
       this.hy = this.H * 0.22;
@@ -230,6 +234,19 @@ export class Stage {
     this.near = Math.max(HW_NEAR, CAM * (1 - 1 / scale));
     this.despawn = Math.max(DESPAWN, this.near + 1);
     this.onLayout?.();
+  }
+
+  /** Centro e escala (P) que a pista deve ter na tela atual. */
+  private _target(): { cx: number; P: number } {
+    const aside = this.showcase && this.W >= SHOWCASE_MIN_W;
+    // pixels por unidade na linha de acerto: a pista de 5 pistas cabe na tela
+    const fit = Math.min(this.W * (aside ? SHOWCASE_W : 0.94), this.H * 1.1) / (5 * LANE_W + 0.3);
+    return { cx: this.W * (aside ? SHOWCASE_CX : 0.5), P: Math.min(fit, 140) };
+  }
+
+  /** Liga/desliga o modo da tela inicial; a pista desliza até o novo lugar. */
+  setShowcase(on: boolean): void {
+    this.showcase = on;
   }
 
   setVideoMode(on: boolean): void {
@@ -805,6 +822,11 @@ export class Stage {
     this.time += dt;
     const g = this.ctx;
     const dist = v.t * v.speed;
+    // a pista desliza e muda de tamanho ao entrar/sair da tela inicial
+    const target = this._target();
+    const ease = Math.min(1, dt * 7);
+    this.cx += (target.cx - this.cx) * ease;
+    this.P += (target.P - this.P) * ease;
     this.energyMix += ((v.energyActive ? 1 : 0) - this.energyMix) * Math.min(1, dt * 4);
 
     // pulso na batida

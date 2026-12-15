@@ -42,6 +42,10 @@ public/
     song.ini                      opcional
 ```
 
+O jogo abre na **tela inicial**, que apresenta as funcionalidades enquanto a pista toca sozinha ao
+lado (`src/demo.ts`). **Escolher música** abre o menu, **Controles** vai direto para as configurações
+e clicar numa capa já abre as dificuldades daquela música. `Esc` ou ‹ na lista de músicas volta para ela.
+
 O menu tem o visual de um celular, segurado por uma mão em estilo cartoon (desenhada em SVG no
 `index.html`). O celular sobe do pé da tela quando o menu aparece e desce quando a partida começa.
 O menu funciona em etapas:
@@ -108,7 +112,7 @@ Se o navegador bloquear o vídeo de começar com som, aparece "Clique no vídeo 
 
 | Ação | Teclas | Controle (Xbox / PlayStation) |
 |---|---|---|
-| Pistas 1–5 | `A` `S` `D` `J` `K` (padrão) | `LB` `LT` `RT` `RB` `A` / `L1` `L2` `R2` `R1` `✕` (padrão) |
+| Pistas 1–5 | `A` `S` `J` `K` `L` (padrão) | `LB` `LT` `RT` `RB` `A` / `L1` `L2` `R2` `R1` `✕` (padrão) |
 | Ativar Energia (x2) | `Espaço` / `Enter` / `Shift` direito | `Y` / `△` |
 | Pausar | `Esc` | `Menu` / `Options` |
 | Menu, pausa e fim da música | setas, `Enter` escolhe, `Backspace` volta (na pausa, continua) | direcional ou analógico, `A`/`✕` escolhe, `B`/`○` volta (na pausa, continua) |
@@ -187,6 +191,7 @@ sistema). Para acertar notas adiantadas ou atrasadas, ajuste o `inicioNoVideo` d
 src/
   main.ts            UI, telas, loop principal
   game.ts            regras: julgamento, combo, notas longas, energia
+  demo.ts            pista tocando sozinha na tela inicial
   clock.ts           relógio da partida guiado pelo vídeo (carregar, contagem, buffering, pausa)
   video.ts           player do YouTube e tempo suavizado do vídeo
   stage.ts           visual em Canvas 2D: pista em perspectiva, notas, efeitos, cenário

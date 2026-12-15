@@ -16,6 +16,7 @@ import {
 } from './gamepad.ts';
 import { VideoPlayer } from './video.ts';
 import { VideoClock } from './clock.ts';
+import { Demo, DEMO_LANES } from './demo.ts';
 import type { Point } from './utils/math/point.ts';
 
 declare global {
@@ -173,6 +174,7 @@ const stage = new Stage($<HTMLCanvasElement>('scene'));
 const hud = new Hud();
 const video = new VideoPlayer($('videoWrap'));
 const game = new Game({ stage, engine, hud, onFinish: showResults });
+const demo = new Demo(stage); // pista tocando sozinha na tela inicial
 let library: LibraryEntry[] = []; // músicas de songs.json
 let entry: LibraryEntry | null = null; // música selecionada na lista
 let song: ChartSong | null = null; // música selecionada, já carregada (null enquanto carrega)
@@ -204,8 +206,9 @@ const currentVideo = (): { id: string; offset: number } | null =>
 
 // ----------------------------------------------------------------- telas
 
-type Screen = 'menu' | 'pause';
-const screens: Screen[] = ['menu', 'pause'];
+type Screen = 'home' | 'menu' | 'pause';
+const screens: Screen[] = ['home', 'menu', 'pause'];
+const isHome = (): boolean => !$('home').classList.contains('hidden');
 /** Mostra uma tela por cima do jogo; null = só a partida. */
 function show(name: Screen | null): void {
   const menuWasHidden = $('menu').classList.contains('hidden');
@@ -213,6 +216,7 @@ function show(name: Screen | null): void {
     $(s).classList.toggle('hidden', s !== name);
   }
   $('hud').classList.toggle('hidden', !(name === null || name === 'pause'));
+  stage.setShowcase(name === 'home');
   if (name === 'menu' && menuWasHidden) {
     phoneIn();
   }
@@ -252,11 +256,70 @@ function phoneOut(then: () => void): void {
     } // voltou para o menu no meio da animação
     phoneLeaving = false;
     then();
-    if (!game.running) {
+    if (!game.running && !isHome()) {
       phoneIn();
     } // a partida não começou: o celular volta
   }, 420);
 }
+
+// ---------------------------------------------------------------- tela inicial
+
+/** Mostra a tela inicial, com a pista tocando sozinha. */
+function goHome(): void {
+  show('home');
+  stage.build(DEMO_LANES);
+  demo.start(idleT);
+  $('homePlay').focus({ preventScroll: true });
+}
+
+/** Sai da tela inicial: o celular sobe já na página pedida. */
+function leaveHome(to: Page): void {
+  settingsFromHome = to === 'settings';
+  show('menu');
+  stage.build(currentLanes());
+  goTo(to);
+}
+
+/** Capas das músicas na tela inicial; clicar numa já abre a dificuldade dela. */
+function renderHomeSongs(): void {
+  const playable = library.filter(isPlayable);
+  $('homeSongs').hidden = !playable.length;
+  $('homeSongCount').textContent = playable.length === 1 ? '1 música para tocar' : `${playable.length} músicas para tocar`;
+  $('homeCovers').innerHTML = playable.map((e) => {
+    const c = coverOf(e);
+    const label = esc(`${e.name} · ${e.artist}`);
+    return `<button class="cover" style="--h:${c.hue}" data-id="${esc(e.id)}" title="${label}" aria-label="${label}">${esc(c.initials)}${coverImg(e)}</button>`;
+  }).join('');
+  for (const img of $('homeCovers').querySelectorAll('img.cover-img')) {
+    img.addEventListener('error', () => img.remove(), { once: true });
+  }
+}
+
+/** Multiplicador e energia da demonstração, nos itens que explicam cada um. */
+let homeHudKey = '';
+function renderHomeHud(): void {
+  const { mult, energy, energyActive } = demo.state;
+  const key = `${mult}|${energyActive}|${Math.round(energy * 100)}`;
+  if (key === homeHudKey) {
+    return;
+  }
+  homeHudKey = key;
+  $('homeMult').textContent = `x${mult * (energyActive ? 2 : 1)}`;
+  $('homeMult').dataset.level = String(mult);
+  $('homeMult').classList.toggle('energy', energyActive);
+  $('homeEnergy').style.width = `${energy * 100}%`;
+  $('homeEnergy').parentElement?.classList.toggle('active', energyActive);
+}
+
+$('homePlay').addEventListener('click', () => leaveHome('songs'));
+$('homeSettings').addEventListener('click', () => leaveHome('settings'));
+$('homeCovers').addEventListener('click', (ev) => {
+  const b = (ev.target as Element).closest<HTMLElement>('[data-id]');
+  if (b) {
+    void selectSong(b.dataset.id ?? '');
+    leaveHome('diff');
+  }
+});
 
 let toastTimer: number | undefined;
 function toast(msg: string, ms = 2500): void {
@@ -273,6 +336,7 @@ type Page = 'songs' | 'diff' | 'settings' | 'results';
 const PAGES: Readonly<Record<Page, string>> = { songs: 'pageSongs', diff: 'pageDiff', settings: 'pageSettings', results: 'pageResults' };
 const PAGE_DEPTH: Readonly<Record<Page, number>> = { songs: 0, diff: 1, settings: 1, results: 2 };
 let page: Page = 'songs';
+let settingsFromHome = false; // configurações abertas pela tela inicial: voltar leva para ela
 
 /** Mostra uma página do menu; as mais "rasas" ficam à esquerda, as outras à direita. */
 function goTo(name: Page): void {
@@ -289,7 +353,15 @@ function goTo(name: Page): void {
   }
   // foco no primeiro controle da página, para dar para navegar pelo teclado
   const focus = pageFocusTarget(name);
-  setTimeout(() => focus?.focus({ preventScroll: name !== 'songs' }), 40);
+  setTimeout(() => {
+    // sem rolar: o navegador rolaria também o #menu, com o celular ainda subindo
+    focus?.focus({ preventScroll: true });
+    const list = focus?.closest<HTMLElement>('.page-body');
+    if (name === 'songs' && focus && list) {
+      // só a lista rola, para a música marcada aparecer no meio
+      list.scrollTop = focus.offsetTop - list.offsetTop - (list.clientHeight - focus.offsetHeight) / 2;
+    }
+  }, 40);
 }
 
 /** Controle principal de uma página: onde o foco começa. */
@@ -303,13 +375,18 @@ function pageFocusTarget(name: Page): HTMLElement | null {
 function menuBack(): void {
   if (page === 'results') {
     goTo('diff');
-  } else if (page !== 'songs') {
+  } else if (page === 'songs' || (page === 'settings' && settingsFromHome)) {
+    phoneOut(goHome);
+  } else {
     goTo('songs');
   }
 }
 
 document.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', menuBack));
-$('openSettings').addEventListener('click', () => goTo('settings'));
+$('openSettings').addEventListener('click', () => {
+  settingsFromHome = false;
+  goTo('settings');
+});
 
 // relógio da barra de status
 function tickPhoneClock(): void {
@@ -363,7 +440,9 @@ function refreshMenu(): void {
   renderSongList();
   renderDiffPage();
   renderKeys();
-  stage.build(currentLanes());
+  if (!isHome()) {
+    stage.build(currentLanes()); // na tela inicial a pista é a da demonstração
+  }
   renderPad();
 }
 
@@ -502,7 +581,8 @@ async function initLibrary(): Promise<void> {
   // a última música jogada fica marcada na lista
   entry = library.find((e) => e.id === settings.song) || null;
   refreshMenu();
-  if (page === 'songs') {
+  renderHomeSongs();
+  if (page === 'songs' && !isHome()) {
     pageFocusTarget('songs')?.focus({ preventScroll: true });
   }
 }
@@ -842,6 +922,9 @@ function renderKeys(): void {
       `<button class="keybind${capturing === i ? ' capturing' : ''}" data-lane="${i}" style="--c:${LANE_COLORS[i]}"
         title="Clique para trocar a tecla da pista ${i + 1}">${capturing === i ? '…' : k.label}</button>`)
     .join('');
+  $('homeKeys').innerHTML = settings.keys
+    .map((k, i) => `<span style="--c:${LANE_COLORS[i]}">${esc(k.label)}</span>`)
+    .join('');
   const custom = settings.keys.some((k, i) => k.code !== DEFAULT_KEYS[i].code);
   $('resetKeys').classList.toggle('hidden', !custom);
   $('keysHint').textContent = capturing >= 0
@@ -915,7 +998,7 @@ bindKeyboard({
 // ↑/↓ (ou ←/→) andam pelos botões da tela, Enter/A aperta, Backspace/B volta.
 // Vale no celular do menu (inclusive no relatório do fim da música) e na pausa.
 
-type NavScreen = 'menu' | 'pause';
+type NavScreen = Screen;
 
 /** Tela que dá para navegar agora, se houver. */
 function navScreen(): NavScreen | null {
@@ -925,12 +1008,15 @@ function navScreen(): NavScreen | null {
   if (game.running) {
     return game.paused && !$('pause').classList.contains('hidden') ? 'pause' : null;
   }
+  if (isHome()) {
+    return 'home';
+  }
   return phoneLeaving || $('menu').classList.contains('hidden') ? null : 'menu';
 }
 
 /** Botões da tela, na ordem em que aparecem. */
 function screenControls(where: NavScreen): HTMLElement[] {
-  const root = where === 'pause' ? $('pause') : $(PAGES[page]);
+  const root = where === 'menu' ? $(PAGES[page]) : $(where);
   return [...root.querySelectorAll<HTMLElement>('button:not(:disabled)')]
     .filter((b) => b.getClientRects().length > 0);
 }
@@ -941,7 +1027,7 @@ function focusedControl(where: NavScreen): HTMLElement | null {
   if (el instanceof HTMLElement && screenControls(where).includes(el)) {
     return el;
   }
-  return where === 'pause' ? $('resumeBtn') : pageFocusTarget(page);
+  return where === 'pause' ? $('resumeBtn') : where === 'home' ? $('homePlay') : pageFocusTarget(page);
 }
 
 /** Usuário navegando por teclado/controle: mostra o anel de foco. Um clique esconde. */
@@ -976,7 +1062,7 @@ function activateFocused(where: NavScreen): void {
 function navBack(where: NavScreen): void {
   if (where === 'pause') {
     togglePause();
-  } else {
+  } else if (where === 'menu') {
     menuBack();
   }
 }
@@ -1095,8 +1181,17 @@ const gamepad = new GamepadInput({
   onPress: (l) => game.press(l),
   onRelease: (l) => game.release(l),
   onEnergy: () => game.activateEnergy(),
-  // pausa/continua a partida; no menu, volta uma página
-  onPause: () => (game.running ? togglePause() : navScreen() === 'menu' ? menuBack() : undefined),
+  // pausa/continua a partida; na tela inicial, entra no menu; no menu, volta uma página
+  onPause: () => {
+    const where = navScreen();
+    if (game.running) {
+      togglePause();
+    } else if (where === 'home') {
+      leaveHome('songs');
+    } else if (where === 'menu') {
+      menuBack();
+    }
+  },
   onButton: (button, repeat) => {
     if (!repeat && capturePadButton(button)) {
       return true;
@@ -1148,13 +1243,18 @@ function frame(now: number): void {
     stage.render(dt, game.view());
   } else {
     idleT += dt;
-    stage.render(dt, { t: idleT, speed: 8, notes: [], beats: idleBeats, mult: 1, energyActive: false });
+    const home = isHome();
+    if (home) {
+      demo.update(idleT, dt);
+      renderHomeHud();
+    }
+    stage.render(dt, home ? { t: idleT, speed: 8, beats: idleBeats, ...demo.state } : { t: idleT, speed: 8, notes: [], beats: idleBeats, mult: 1, energyActive: false });
   }
   requestAnimationFrame(frame);
 }
 
-goTo('songs');
-phoneIn();
+goHome();
+stage.resize(); // a pista já nasce no lugar da tela inicial
 refreshMenu();
 void initLibrary();
 requestAnimationFrame(frame);

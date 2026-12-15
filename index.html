@@ -31,8 +31,54 @@
       <div class="touch" id="touch"></div>
     </div>
 
+    <!-- Tela inicial: o que o jogo tem, com a pista tocando sozinha ao lado -->
+    <section id="home" class="screen">
+      <div class="home-col">
+        <h1 class="app-logo home-logo">RIFF<span>RUSH</span></h1>
+        <p class="home-lead">Toque guitarra por cima do clipe. As notas descem no tempo do vídeo
+          e você acerta cada uma quando ela cruza a linha.</p>
+        <div class="home-actions">
+          <button class="play" id="homePlay">ESCOLHER MÚSICA</button>
+          <button class="ghost" id="homeSettings">Controles</button>
+        </div>
+
+        <div class="home-songs" id="homeSongs" hidden>
+          <h2 id="homeSongCount"></h2>
+          <div class="home-covers" id="homeCovers"></div>
+        </div>
+
+        <ul class="features">
+          <li>
+            <div class="feature-art" aria-hidden="true"><div class="mult" id="homeMult" data-level="1">x1</div></div>
+            <div><h3>Combo até x4</h3>
+              <p>A cada 10 notas seguidas o multiplicador sobe. Um erro zera tudo.</p></div>
+          </li>
+          <li>
+            <div class="feature-art" aria-hidden="true"><div class="energy-bar"><div class="energy-fill" id="homeEnergy"></div></div></div>
+            <div><h3>Energia em dobro</h3>
+              <p>Complete as frases <span class="cyan">brilhantes</span> e, com meia barra, ative para dobrar os pontos: até x8.</p></div>
+          </li>
+          <li>
+            <div class="feature-art" aria-hidden="true"><div class="feature-diffs"><i></i><i></i><i></i><i></i></div></div>
+            <div><h3>Quatro dificuldades</h3>
+              <p>Do Fácil, com 3 pistas, ao Expert, com 5. O recorde de cada uma fica salvo.</p></div>
+          </li>
+          <li>
+            <div class="feature-art" aria-hidden="true"><div class="stars">★★★<span>★★</span></div></div>
+            <div><h3>A plateia comenta</h3>
+              <p>No fim da música, veja suas estrelas e o que o público achou do show.</p></div>
+          </li>
+          <li class="feature-wide">
+            <div class="home-keys" id="homeKeys" aria-hidden="true"></div>
+            <div><h3>Teclado, controle ou toque</h3>
+              <p>Troque qualquer tecla das pistas ou botão do controle. No celular, toque na tela.</p></div>
+          </li>
+        </ul>
+      </div>
+    </section>
+
     <!-- Menu: um "celular" com telas em sequência (músicas → dificuldade; configurações) -->
-    <section id="menu" class="screen">
+    <section id="menu" class="screen hidden">
      <div class="phone-rig" id="phoneRig">
       <div class="phone-bob">
         <!-- mão segurando o celular: pontas dos dedos atrás dele -->
@@ -57,6 +103,7 @@
           <!-- 1 · músicas -->
           <div class="page active" id="pageSongs">
             <header class="app-bar">
+              <button class="icon-btn back" data-back aria-label="Tela inicial" title="Tela inicial (Esc)">‹</button>
               <div class="app-logo">RIFF<span>RUSH</span></div>
               <button class="icon-btn" id="openSettings" aria-label="Configurações" title="Configurações">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
@@ -142,7 +189,7 @@
                 <h2>Teclas</h2>
                 <div class="keys" id="keys"></div>
                 <div class="keys-hint" id="keysHint"></div>
-                <button type="button" class="link hidden" id="resetKeys">Restaurar padrão (A S D J K)</button>
+                <button type="button" class="link hidden" id="resetKeys">Restaurar padrão (A S J K L)</button>
               </div>
               <div class="card">
                 <h2>Controle</h2>
