@@ -796,6 +796,17 @@ body.nav-input .song:focus { background: rgba(255, 255, 255, 0.07); outline-offs
 .res-actions .play { font-size: 15px; letter-spacing: 0.08em; padding: 11px; }
 
 /* configurações */
+.langs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+.langs button {
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: transparent;
+  font-size: 14px;
+  font-weight: 700;
+}
+.langs button:hover { background: rgba(255, 255, 255, 0.06); }
+.langs button.selected { border-color: var(--cyan); background: rgba(24, 224, 255, 0.12); }
 .card {
   padding: 14px 16px 16px;
   margin-bottom: 12px;

@@ -10,6 +10,8 @@
 //       768 = E solo    eventos locais
 //   }
 
+import type { Messages } from '../i18n/pt.ts';
+import { msg, UserError } from '../i18n/index.ts';
 import type { DifficultyKey } from '../config.ts';
 
 /** Nome da dificuldade como aparece no arquivo. */
@@ -21,8 +23,7 @@ export const CHART_DIFFS: Readonly<Record<DifficultyKey, ChartDiffName>> = {
 
 export interface Instrument {
   /** sufixo da trilha no .chart ("Single", "DoubleBass"…) */
-  key: string;
-  label: string;
+  key: keyof Messages['instrument'];
   stems: string[];
 }
 
@@ -105,11 +106,11 @@ export interface Beat {
 
 // Instrumentos de 5 trastes que o jogo sabe tocar, em ordem de preferência.
 export const INSTRUMENTS: readonly Instrument[] = [
-  { key: 'Single', label: 'Guitarra', stems: ['guitar'] },
-  { key: 'DoubleGuitar', label: 'Guitarra co-op', stems: ['guitar'] },
-  { key: 'DoubleRhythm', label: 'Guitarra base', stems: ['rhythm'] },
-  { key: 'DoubleBass', label: 'Baixo', stems: ['bass', 'rhythm'] },
-  { key: 'Keyboard', label: 'Teclado', stems: ['keys'] },
+  { key: 'Single', stems: ['guitar'] },
+  { key: 'DoubleGuitar', stems: ['guitar'] },
+  { key: 'DoubleRhythm', stems: ['rhythm'] },
+  { key: 'DoubleBass', stems: ['bass', 'rhythm'] },
+  { key: 'Keyboard', stems: ['keys'] },
 ];
 
 const SECTION_RE = /^\[(.+)\]$/;
@@ -162,7 +163,7 @@ export function parseChart(text: string): ParsedChart {
   }
 
   if (!sections.Song && !sections.SyncTrack) {
-    throw new Error('Isso não parece um arquivo .chart (faltam [Song] e [SyncTrack]).');
+    throw new UserError(() => msg().errors.notChart);
   }
 
   // [Song]

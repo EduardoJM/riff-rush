@@ -17,6 +17,9 @@ import {
 import { VideoPlayer } from './video.ts';
 import { VideoClock } from './clock.ts';
 import { Demo, DEMO_LANES } from './demo.ts';
+import {
+  LANGUAGES, UserError, detectLang, errorText, formatNumber, formatTime, getLang, isLang, msg, setLang, type Lang,
+} from './i18n/index.ts';
 import type { Point } from './utils/math/point.ts';
 
 declare global {
@@ -53,6 +56,8 @@ interface Settings {
   pad: PadBindings;
   /** id da última música escolhida */
   song?: string;
+  /** idioma escolhido pelo jogador; sem escolha, vale o do navegador */
+  lang?: Lang;
 }
 
 const SETTINGS_KEY = 'riffrush.settings';
@@ -72,6 +77,10 @@ if (!validKeys(settings.keys)) {
 // versão anterior guardava só as pistas (um array)
 const storedPad: unknown = Array.isArray(settings.pad) ? { ...DEFAULT_PAD, lanes: settings.pad } : settings.pad;
 settings.pad = validPadBindings(storedPad) ? storedPad : { ...DEFAULT_PAD, lanes: [...DEFAULT_PAD.lanes] };
+if (!isLang(settings.lang)) {
+  delete settings.lang;
+}
+setLang(settings.lang ?? detectLang()); // antes de tudo: preenche os textos do index.html
 localStorage.removeItem('riffrush.lastChart');
 const saveSettings = (): void => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
 const bestKey = (songId: string, diff: DifficultyKey): string => `riffrush.best.${songId}.${diff}`;
@@ -100,7 +109,7 @@ class Hud implements GameHud {
     fn();
   }
   reset(): void { this.c = {}; }
-  score(v: number): void { this._set('score', v, () => (this.el.score.textContent = v.toLocaleString('pt-BR'))); }
+  score(v: number): void { this._set('score', v, () => (this.el.score.textContent = formatNumber(v))); }
   combo(v: number): void {
     this._set('combo', v, () => {
       this.el.combo.textContent = String(v);
@@ -176,6 +185,8 @@ const video = new VideoPlayer($('videoWrap'));
 const game = new Game({ stage, engine, hud, onFinish: showResults });
 const demo = new Demo(stage); // pista tocando sozinha na tela inicial
 let library: LibraryEntry[] = []; // músicas de songs.json
+let libraryLoaded = false;
+let libraryError: unknown = null; // por que o songs.json não carregou
 let entry: LibraryEntry | null = null; // música selecionada na lista
 let song: ChartSong | null = null; // música selecionada, já carregada (null enquanto carrega)
 const songCache = new Map<string, ChartSong | Error>(); // id → música ou o erro ao carregar
@@ -284,7 +295,7 @@ function leaveHome(to: Page): void {
 function renderHomeSongs(): void {
   const playable = library.filter(isPlayable);
   $('homeSongs').hidden = !playable.length;
-  $('homeSongCount').textContent = playable.length === 1 ? '1 música para tocar' : `${playable.length} músicas para tocar`;
+  $('homeSongCount').textContent = msg().menu.songsToPlay(playable.length);
   $('homeCovers').innerHTML = playable.map((e) => {
     const c = coverOf(e);
     const label = esc(`${e.name} · ${e.artist}`);
@@ -374,7 +385,7 @@ function pageFocusTarget(name: Page): HTMLElement | null {
     case 'songs':
       return $('songList').querySelector<HTMLElement>('.song.selected') || $('songList').querySelector<HTMLElement>('.song');
     case 'settings':
-      return $('keys').querySelector('button');
+      return $('langs').querySelector('.selected');
   }
 }
 
@@ -396,7 +407,7 @@ $('openSettings').addEventListener('click', () => {
 
 // relógio da barra de status
 function tickPhoneClock(): void {
-  $('phoneClock').textContent = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  $('phoneClock').textContent = formatTime(new Date());
 }
 tickPhoneClock();
 setInterval(tickPhoneClock, 15000);
@@ -452,15 +463,24 @@ function refreshMenu(): void {
   renderPad();
 }
 
+/** Por que a lista de músicas está vazia (HTML). */
+function emptyListText(): string {
+  if (libraryError !== null) {
+    return msg().menu.songsFailed(esc(errorText(libraryError)));
+  }
+  return libraryLoaded ? msg().menu.noSongs : msg().menu.loadingSongs;
+}
+
 function renderSongList(): void {
-  $('songCount').textContent = library.length ? `${library.length} ${library.length === 1 ? 'música' : 'músicas'}` : '';
+  $('songCount').textContent = library.length ? msg().menu.songCount(library.length) : '';
   if (!library.length) {
+    $('songList').innerHTML = `<div class="song-empty">${emptyListText()}</div>`;
     return;
-  } // mensagem de lista vazia/erro já está na tela
+  }
   $('songList').innerHTML = library.map((e) => {
     const s = songCache.get(e.id);
     const c = coverOf(e);
-    const sub = s instanceof Error ? s.message : [e.artist, isPlayable(e) && e.year].filter(Boolean).join(' · ');
+    const sub = s instanceof Error ? errorText(s) : [e.artist, isPlayable(e) && e.year].filter(Boolean).join(' · ');
     const cls = ['song', entry?.id === e.id && 'selected', s instanceof Error && 'broken'].filter(Boolean).join(' ');
     return `<button class="${cls}" data-id="${esc(e.id)}">
       <span class="cover" style="--h:${c.hue}">${esc(c.initials)}${coverImg(e)}</span>
@@ -476,11 +496,11 @@ function renderSongList(): void {
 /** Linha de dados da música: instrumento, duração e BPM, ou por que não há. */
 function songMeta(loaded: ChartSong | null, err: Error | null): string {
   if (err) {
-    return err.message;
+    return errorText(err);
   }
   return loaded
-    ? `${loaded.instrument.label} · ${fmtTime(loaded.length)} · ${Math.round(loaded.bpm)} BPM`
-    : 'Carregando chart…';
+    ? `${msg().instrument[loaded.instrument.key]} · ${fmtTime(loaded.length)} · ${Math.round(loaded.bpm)} BPM`
+    : msg().menu.loadingChart;
 }
 
 /** Recorde da dificuldade, ou por que ela não pode ser jogada (com a explicação em `title`). */
@@ -489,24 +509,24 @@ function diffNote(loaded: ChartSong | null, d: DifficultyKey): { note: string; t
     return { note: '', title: '' };
   }
   if (loaded.incomplete.includes(d)) {
-    return { note: 'inacabada', title: 'Dificuldade inacabada neste chart (quase sem notas)' };
+    return { note: msg().menu.unfinished, title: msg().menu.unfinishedTitle };
   }
   if (!loaded.hasDifficulty(d)) {
-    return { note: 'não tem', title: 'Este chart não tem essa dificuldade' };
+    return { note: msg().menu.missing, title: msg().menu.missingTitle };
   }
   const best = getBest(loaded.id, d);
-  return { note: best ? `★ ${best.toLocaleString('pt-BR')}` : '', title: '' };
+  return { note: best ? `★ ${formatNumber(best)}` : '', title: '' };
 }
 
 /** Por que ainda não dá para jogar a música; vazio se dá. */
 function playHint(e: LibraryEntry, loaded: ChartSong | null, err: Error | null): string {
   if (e.error) {
-    return 'Corrija essa música no songs.json';
+    return msg().menu.fixSong;
   }
   if (err) {
-    return 'O chart dessa música não pôde ser lido';
+    return msg().menu.chartUnreadable;
   }
-  return loaded ? '' : 'Carregando chart…';
+  return loaded ? '' : msg().menu.loadingChart;
 }
 
 function renderDiffPage(): void {
@@ -521,7 +541,7 @@ function renderDiffPage(): void {
   const err = cached instanceof Error ? cached : null;
   // criador das notas: do songs.json ou, com o chart carregado, do próprio chart
   const charter = (loaded?.charter || (isPlayable(entry) && entry.charter) || '').trim();
-  $('heroCharter').textContent = charter ? `Notas por ${charter}` : '';
+  $('heroCharter').textContent = charter ? msg().menu.charter(charter) : '';
   $('heroCharter').hidden = !charter || !!err;
   $('heroMeta').textContent = songMeta(loaded, err);
   $('heroMeta').classList.toggle('bad', !!err);
@@ -532,7 +552,7 @@ function renderDiffPage(): void {
     const has = !!loaded && loaded.hasDifficulty(d);
     b.disabled = !has;
     b.classList.toggle('selected', has && d === diff);
-    find(b, '.diff-lanes').textContent = `${has ? loaded.buildChart(d).lanes : DIFFICULTIES[d].lanes} pistas`;
+    find(b, '.diff-lanes').textContent = msg().menu.lanes(has ? loaded.buildChart(d).lanes : DIFFICULTIES[d].lanes);
     const { note, title } = diffNote(loaded, d);
     find(b, '.diff-best').textContent = note;
     b.title = title;
@@ -598,21 +618,15 @@ async function initLibrary(): Promise<void> {
     library = await fetchLibrary();
     for (const e of library) {
       if (e.error) {
-        console.warn(`${e.name}: ${e.error}`);
-        songCache.set(e.id, new Error(e.error));
+        console.warn(`${e.name}: ${errorText(e.error)}`);
+        songCache.set(e.id, e.error);
       }
     }
   } catch (err) {
     console.error(err);
-    const message = err instanceof Error ? err.message : String(err);
-    $('songList').innerHTML = `<div class="song-empty">Não foi possível carregar a lista de músicas: ${esc(message)}</div>`;
-    return;
+    libraryError = err;
   }
-  if (!library.length) {
-    $('songList').innerHTML = `<div class="song-empty">Nenhuma música na lista. Coloque o chart em
-      <code>public/charts/</code> e cadastre a música em <code>public/songs.json</code>.</div>`;
-    return;
-  }
+  libraryLoaded = true;
   // a última música jogada fica marcada na lista
   entry = library.find((e) => e.id === settings.song) || null;
   refreshMenu();
@@ -650,7 +664,7 @@ function startGame(): void {
     if (game.clock !== clock) {
       return;
     } // partida já foi trocada
-    toast((err instanceof Error && err.message) || 'Não foi possível carregar o vídeo.', 6000);
+    toast(err instanceof UserError ? errorText(err) : msg().errors.videoFailed, 6000);
     toMenu();
   };
   const clock = new VideoClock(video, { startInVideo: vid.offset || 0, leadIn: LEAD_IN, onError });
@@ -683,6 +697,9 @@ function toMenu(): void {
   refreshMenu();
 }
 
+/** Acerto com uma casa decimal ("92,5%"). */
+const formatAccuracy = (r: GameResult): string => formatNumber(r.accuracy * 100, { maximumFractionDigits: 1 }) + '%';
+
 function showResults(r: GameResult): void {
   leaveGame();
   const prev = getBest(r.songId, r.diffKey);
@@ -692,12 +709,12 @@ function showResults(r: GameResult): void {
   }
   fillCover($('resCover'), entry);
   $('resTitle').textContent = song?.title ?? '';
-  $('resMeta').textContent = [entry?.artist, DIFFICULTIES[r.diffKey].label].filter(Boolean).join(' · ');
-  $('resAcc').textContent = (r.accuracy * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
+  $('resMeta').textContent = [entry?.artist, msg().html[r.diffKey]].filter(Boolean).join(' · ');
+  $('resAcc').textContent = formatAccuracy(r);
   $('resStars').innerHTML = '★'.repeat(r.stars) + '<span>' + '★'.repeat(5 - r.stars) + '</span>';
-  $('resScore').textContent = r.score.toLocaleString('pt-BR');
-  const prevText = prev ? `Recorde: ${prev.toLocaleString('pt-BR')}` : '';
-  $('resRecord').textContent = record ? 'NOVO RECORDE!' : prevText;
+  $('resScore').textContent = formatNumber(r.score);
+  const prevText = prev ? msg().results.record(prev) : '';
+  $('resRecord').textContent = record ? msg().results.newRecord : prevText;
   const comments = audienceComments(r, record);
   $('resCount').textContent = `· ${comments.length}`;
   $('resFeed').innerHTML = comments.map((cm, i) => {
@@ -706,9 +723,9 @@ function showResults(r: GameResult): void {
     return `<li class="comment" style="--i:${i}">
       <span class="avatar" style="--h:${hue}">${esc(initials)}</span>
       <div class="comment-body">
-        <div class="comment-head"><strong>${esc(cm.who)}</strong><small>${i ? `${i} min` : 'agora'}</small></div>
+        <div class="comment-head"><strong>${esc(cm.who)}</strong><small>${i ? msg().results.minutes(i) : msg().results.now}</small></div>
         <p>${esc(cm.text)}</p>
-        <div class="comment-foot"><span class="tag">${esc(cm.tag)}</span><span class="likes">♥ ${cm.likes.toLocaleString('pt-BR')}</span></div>
+        <div class="comment-foot"><span class="tag">${esc(cm.tag)}</span><span class="likes">♥ ${formatNumber(cm.likes)}</span></div>
       </div></li>`;
   }).join('');
   find($('pageResults'), '.page-body').scrollTop = 0;
@@ -846,11 +863,6 @@ function lightning(count = 1): void {
 // ------------------------------------------------- comentários da plateia
 
 const pick = <T>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)];
-const pl = (n: number, one: string, many: string): string => `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`;
-const AUDIENCE = [
-  'Rafa Distorção', 'Bia do Gargarejo', 'Tio do Air Guitar', 'Jéssica Headbanger', 'Marcão da Grade',
-  'Lu Palhetada', 'Dudu Moshpit', 'Carol Riff', 'Seu Valdir', 'Nina Amplificada', 'Téo Backstage', 'Paty Pogo',
-];
 
 /** Transforma as estatísticas da partida em comentários de quem assistiu. */
 interface AudienceComment {
@@ -864,54 +876,48 @@ interface AudienceComment {
 
 /** Comentário sobre a maior sequência sem errar. */
 function comboComment(n: number, r: GameResult): string {
+  const a = msg().audience;
   if (r.miss === 0 && n === r.total) {
-    return `FULL COMBO! ${pl(n, 'nota', 'notas')} seguidas sem errar NENHUMA. Como??`;
+    return a.fullCombo(n);
   }
   if (n >= 100) {
-    return pick([`Aquela sequência de ${n} notas sem errar me deu arrepio 🤯`,
-      `Contei ${n} notas seguidas sem vacilar. Contei mesmo, sou chato.`]);
+    return pick(a.comboHigh(n));
   }
-  return n >= 30
-    ? `Teve um trecho com ${n} notas certinhas em sequência, a galera foi à loucura!`
-    : `A maior sequência foi de ${pl(n, 'nota', 'notas')}… faltou embalar 😅`;
+  return n >= 30 ? a.comboMid(n) : a.comboLow(n);
 }
 
 /** Comentário sobre as notas no tempo exato. */
 function perfectComment(p: number, total: number): string {
+  const a = msg().audience;
   if (p / total >= 0.6) {
-    return pick([`${p} notas cravadas no tempo exato. É um metrônomo humano?`,
-      `Fiquei de olho: ${p} notas PERFEITAS. Respeito.`]);
+    return pick(a.perfectHigh(p));
   }
-  return p / total >= 0.3
-    ? `${pl(p, 'nota perfeita', 'notas perfeitas')}, o resto foi quase lá. Bonito de ver.`
-    : `Só ${pl(p, 'nota', 'notas')} no tempo certinho… o baterista ficou perdido.`;
+  return p / total >= 0.3 ? a.perfectMid(p) : a.perfectLow(p);
 }
 
 /** Comentário sobre as notas um pouco fora do tempo. */
 function goodComment(g: number, total: number): string {
+  const a = msg().audience;
   if (g === 0) {
-    return 'Nenhuma nota "mais ou menos". Ou cravava, ou cravava.';
+    return a.goodNone;
   }
-  if (g / total >= 0.4) {
-    return `${pl(g, 'nota', 'notas')} um tiquinho fora do tempo, mas o feeling tava lá 🎸`;
-  }
-  return `${g === 1 ? 'Uma nota meio atrasada' : `Umas ${g} notas meio atrasadas`}, ninguém percebeu. Só eu.`;
+  return g / total >= 0.4 ? a.goodMany(g) : a.goodFew(g);
 }
 
 /** Comentário sobre as notas erradas. */
 function missComment(m: number, total: number): string {
+  const a = msg().audience;
   if (m === 0) {
-    return 'Zero erros. ZERO. Isso foi playback, só pode.';
+    return a.missNone;
   }
   if (m / total <= 0.05) {
-    return `Errou só ${pl(m, 'nota', 'notas')}, nem deu pra notar.`;
+    return a.missFew(m);
   }
-  return m / total <= 0.2
-    ? `${pl(m, 'nota ficou', 'notas ficaram')} pelo caminho, mas o show seguiu 💪`
-    : `${pl(m, 'nota errada', 'notas erradas')}… o baixista olhou feio a noite toda.`;
+  return m / total <= 0.2 ? a.missSome(m) : a.missMany(m);
 }
 
 function audienceComments(r: GameResult, record: boolean): AudienceComment[] {
+  const a = msg().audience;
   const total = r.total || 1;
   const list: { text: string; tag: string }[] = [];
   const add = (text: string, tag: string): void => {
@@ -919,29 +925,18 @@ function audienceComments(r: GameResult, record: boolean): AudienceComment[] {
   };
 
   if (record) {
-    add(pick([
-      'NOVO RECORDE! Eu estava lá, vou contar pros meus netos 🙌',
-      'Melhor apresentação dessa música até hoje. Tá registrado!',
-    ]), `Recorde · ${r.score.toLocaleString('pt-BR')}`);
+    add(pick(a.record), a.tagRecord(r.score));
   }
 
-  const byStars: Record<number, string[]> = {
-    5: ['Melhor show da minha vida. Sem exagero.', 'Eu chorei. Meu amigo chorou. O segurança chorou.',
-      'Isso não foi um show, foi uma experiência religiosa 🤘'],
-    4: ['Showzaço! Valeu cada centavo do ingresso.', 'Mandou muito bem, quero ver de novo!',
-      'Saí rouco de tanto cantar junto 🔥'],
-    3: ['Show bom, teve seus momentos.', 'Curti, mas sei que dá pra ir além 👀', 'Foi legal! Ensaia mais um pouquinho e volta.'],
-    2: ['Teve hora que eu não reconheci a música…', 'Pelo menos a bebida tava gelada.', 'Fui ao banheiro e não perdi nada 😬'],
-    1: ['Pedi reembolso.', 'Acho que a banda esqueceu de ensaiar…', 'Meu ouvido ainda tá se recuperando.'],
-  };
-  add(pick(byStars[r.stars]), `Satisfação · ${(r.accuracy * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`);
+  const byStars: Record<number, string[]> = { 1: a.stars1, 2: a.stars2, 3: a.stars3, 4: a.stars4, 5: a.stars5 };
+  add(pick(byStars[r.stars]), a.tagSatisfaction(formatAccuracy(r)));
 
-  add(comboComment(r.maxCombo, r), `Maior combo · ${r.maxCombo}`);
-  add(perfectComment(r.perfect, total), `Perfeitos · ${r.perfect}`);
-  add(goodComment(r.good, total), `Bons · ${r.good}`);
-  add(missComment(r.miss, total), `Erros · ${r.miss}`);
+  add(comboComment(r.maxCombo, r), a.tagCombo(r.maxCombo));
+  add(perfectComment(r.perfect, total), a.tagPerfect(r.perfect));
+  add(goodComment(r.good, total), a.tagGood(r.good));
+  add(missComment(r.miss, total), a.tagMiss(r.miss));
 
-  const names = [...AUDIENCE].sort(() => Math.random() - 0.5);
+  const names = [...a.names].sort(() => Math.random() - 0.5);
   return list.map((c, i) => ({
     ...c,
     who: names[i % names.length],
@@ -976,6 +971,39 @@ $('restartBtn').addEventListener('click', startGame);
 $('quitBtn').addEventListener('click', toMenu);
 $('pauseBtn').addEventListener('click', togglePause);
 
+// --------------------------------------------------------------- idioma
+
+/** Opções de idioma; os botões são criados uma vez, para não perder o foco ao trocar. */
+function renderLangs(): void {
+  const root = $('langs');
+  if (!root.children.length) {
+    root.innerHTML = Object.entries(LANGUAGES)
+      .map(([lang, { name, locale }]) => `<button type="button" data-lang="${lang}" lang="${locale}">${esc(name)}</button>`)
+      .join('');
+  }
+  for (const b of root.querySelectorAll('button')) {
+    const on = b.dataset.lang === getLang();
+    b.classList.toggle('selected', on);
+    b.setAttribute('aria-pressed', String(on));
+  }
+}
+
+$('langs').addEventListener('click', (e) => {
+  const lang = (e.target as Element).closest('button')?.dataset.lang;
+  if (!isLang(lang)) {
+    return;
+  }
+  settings.lang = lang;
+  saveSettings();
+  setLang(lang);
+  // redesenha tudo o que é montado por código
+  renderLangs();
+  refreshMenu();
+  renderHomeSongs();
+  tickPhoneClock();
+  hud.reset();
+});
+
 // ------------------------------------------------------- remapear teclas
 
 let capturing = -1; // pista aguardando nova tecla, ou -1
@@ -984,7 +1012,7 @@ function renderKeys(): void {
   $('keys').innerHTML = settings.keys
     .map((k, i) =>
       `<button class="keybind${capturing === i ? ' capturing' : ''}" data-lane="${i}" style="--c:${LANE_COLORS[i]}"
-        title="Clique para trocar a tecla da pista ${i + 1}">${capturing === i ? '…' : k.label}</button>`)
+        title="${esc(msg().controls.changeKey(i + 1))}">${capturing === i ? '…' : k.label}</button>`)
     .join('');
   $('homeKeys').innerHTML = settings.keys
     .map((k, i) => `<span style="--c:${LANE_COLORS[i]}">${esc(k.label)}</span>`)
@@ -992,8 +1020,8 @@ function renderKeys(): void {
   const custom = settings.keys.some((k, i) => k.code !== DEFAULT_KEYS[i].code);
   $('resetKeys').classList.toggle('hidden', !custom);
   $('keysHint').textContent = capturing >= 0
-    ? `Aperte a nova tecla para a pista ${capturing + 1} (Esc cancela)`
-    : 'Clique numa pista para trocar a tecla. Com 3 ou 4 pistas valem as primeiras.';
+    ? msg().controls.pressKey(capturing + 1)
+    : msg().controls.keysHint;
 }
 
 $('keys').addEventListener('click', (e) => {
@@ -1031,7 +1059,7 @@ function captureKey(e: KeyboardEvent): boolean {
     return true;
   }
   if (RESERVED_CODES.includes(e.code)) {
-    toast('Essa tecla é reservada (Espaço/Enter/Shift direito = Energia, Esc = pausa).');
+    toast(msg().controls.reservedKey);
     return true;
   }
   const next = { code: e.code, label: keyLabel(e) };
@@ -1169,17 +1197,12 @@ window.addEventListener('keydown', (e) => {
 /** ação esperando o novo botão do controle, ou null */
 let padCapturing: PadSlot | null = null;
 
-const PAD_ACTIONS: readonly { slot: PadSlot; name: string }[] = [
-  { slot: 'energy', name: 'Energia' },
-  { slot: 'pause', name: 'Pausar' },
-  { slot: 'confirm', name: 'Escolher (menu)' },
-  { slot: 'back', name: 'Voltar (menu)' },
-];
+const PAD_ACTIONS = ['energy', 'pause', 'confirm', 'back'] as const satisfies readonly PadSlot[];
 
 /** Nome de uma ação, para as mensagens. */
 function padSlotName(slot: PadSlot): string {
-  return slot.startsWith('lane:') ? `pista ${Number(slot.slice(5)) + 1}`
-    : (PAD_ACTIONS.find((a) => a.slot === slot)?.name ?? slot).toLowerCase();
+  const action = PAD_ACTIONS.find((a) => a === slot);
+  return action ? msg().controls[action].toLowerCase() : msg().controls.lane(Number(slot.slice(5)) + 1);
 }
 
 function renderPad(): void {
@@ -1187,25 +1210,24 @@ function renderPad(): void {
   const style = padStyle(pad);
   const label = (slot: PadSlot): string => padCapturing === slot ? '…' : esc(padButtonLabel(getPadSlot(settings.pad, slot), style));
   const cls = (slot: PadSlot): string => `keybind padbind${padCapturing === slot ? ' capturing' : ''}`;
-  $('padStatus').textContent = pad ? `${padName(pad)} conectado` : 'Nenhum controle. Conecte um e aperte qualquer botão dele.';
+  $('padStatus').textContent = pad ? msg().controls.padConnected(padName(pad)) : msg().controls.padNone;
   $('padStatus').classList.toggle('on', !!pad);
   $('padKeys').innerHTML = settings.pad.lanes
     .map((_, i) => {
       const slot: PadSlot = `lane:${i}`;
       return `<button class="${cls(slot)}" data-slot="${slot}" style="--c:${LANE_COLORS[i]}"
-        title="Clique para trocar o botão da pista ${i + 1}">${label(slot)}</button>`;
+        title="${esc(msg().controls.padChangeLane(i + 1))}">${label(slot)}</button>`;
     })
     .join('');
   $('padActions').innerHTML = PAD_ACTIONS
-    .map(({ slot, name }) => `<div class="pad-row"><span>${esc(name)}</span>
-      <button class="${cls(slot)}" data-slot="${slot}" title="Clique para trocar o botão">${label(slot)}</button></div>`)
+    .map((slot) => `<div class="pad-row"><span>${esc(msg().controls[slot])}</span>
+      <button class="${cls(slot)}" data-slot="${slot}" title="${esc(msg().controls.padChange)}">${label(slot)}</button></div>`)
     .join('');
   const custom = JSON.stringify(settings.pad) !== JSON.stringify(DEFAULT_PAD);
-  $('resetPad').textContent = 'Restaurar padrão';
   $('resetPad').classList.toggle('hidden', !custom);
   $('padHint').textContent = padCapturing
-    ? `Aperte no controle o novo botão para ${padSlotName(padCapturing)} (Esc cancela)`
-    : 'Clique numa ação para trocar o botão. O direcional e o analógico esquerdo andam pelos menus.';
+    ? msg().controls.padPress(padSlotName(padCapturing))
+    : msg().controls.padHint;
 }
 
 $('padSettings').addEventListener('click', (e) => {
@@ -1236,11 +1258,11 @@ function capturePadButton(button: number): boolean {
   const r = assignPadButton(settings.pad, slot, button);
   if (!r.ok) {
     // ações que já usam o botão (trocar com elas deixaria outro botão repetido)
-    const slots: PadSlot[] = [...settings.pad.lanes.map((_, i): PadSlot => `lane:${i}`), ...PAD_ACTIONS.map((x) => x.slot)];
+    const slots: PadSlot[] = [...settings.pad.lanes.map((_, i): PadSlot => `lane:${i}`), ...PAD_ACTIONS];
     const users = slots.filter((x) => x !== slot && getPadSlot(settings.pad, x) === button).map(padSlotName);
     toast(r.conflict
-      ? `Esse botão já é usado em ${users.join(' e ')}. Troque ${users.length > 1 ? 'uma delas' : 'essa ação'} antes.`
-      : 'O botão central do controle não pode ser usado.', 4000);
+      ? msg().controls.padConflict(users)
+      : msg().controls.padReserved, 4000);
     return true;
   }
   settings.pad = r.bindings;
@@ -1292,7 +1314,7 @@ const gamepad = new GamepadInput({
   },
   onChange: (pad) => {
     renderPad();
-    toast(pad ? `${padName(pad)} conectado` : 'Controle desconectado');
+    toast(pad ? msg().controls.padConnected(padName(pad)) : msg().controls.padDisconnected);
   },
 });
 
@@ -1331,6 +1353,7 @@ function frame(now: number): void {
 }
 
 goHome();
+renderLangs();
 stage.resize(); // a pista já nasce no lugar da tela inicial
 refreshMenu();
 void initLibrary();

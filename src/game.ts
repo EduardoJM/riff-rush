@@ -4,6 +4,7 @@ import {
   DIFFICULTIES, LEAD_IN, HIGHWAY_RISE, NOTE_POINTS, SUSTAIN_PPS, ENERGY_PER_PHRASE, ENERGY_DRAIN,
   type Difficulty, type DifficultyKey,
 } from './config.ts';
+import { msg } from './i18n/index.ts';
 import type { AudioEngine } from './audio/engine.ts';
 import type { ChartSong } from './chart/chartSong.ts';
 import type { Beat, SongNote } from './chart/parseChart.ts';
@@ -280,7 +281,7 @@ export class Game {
       // apertou a pista errada enquanto havia nota para tocar
       this.engine.playMiss();
       this._breakCombo();
-      this.hud.judge('ERROU', 'miss');
+      this.hud.judge(msg().game.miss, 'miss');
     }
   }
 
@@ -298,7 +299,7 @@ export class Game {
     }
     this.energyActive = true;
     this.stage.energyBurst();
-    this.hud.judge('ENERGIA!', 'energy');
+    this.hud.judge(msg().game.energy, 'energy');
     this._applause(1); // plateia vibra junto
   }
 
@@ -354,14 +355,14 @@ export class Game {
       this.holding.add(n);
     }
     this.stage.hitEffect(n.lane, perfect, n.energy);
-    this.hud.judge(perfect ? 'PERFEITO' : 'BOM', perfect ? 'perfect' : 'good');
+    this.hud.judge(perfect ? msg().game.perfect : msg().game.good, perfect ? 'perfect' : 'good');
 
     const p = n.phrase != null ? this.phrases.get(n.phrase) : undefined;
     if (p) {
       p.hit++;
       if (p.hit === p.total && !p.failed) {
         this.energy = Math.min(1, this.energy + ENERGY_PER_PHRASE);
-        this.hud.judge('+ ENERGIA', 'energy');
+        this.hud.judge(msg().game.energyGain, 'energy');
         this.stage.lightning();
         this.engine.playThunder();
         this.hud.energyZap();
@@ -481,17 +482,17 @@ export class Game {
     // antes da contagem começar, qualquer espera ainda é "carregando o vídeo"
     const beforeCountdown = t <= -LEAD_IN + 0.01;
     if (c.phase === 'loading' || (c.waiting && beforeCountdown && !c.blocked)) {
-      return `Carregando vídeo…${c.loadProgress > 0 ? ' ' + Math.round(c.loadProgress * 100) + '%' : ''}`;
+      return `${msg().game.loadingVideo}${c.loadProgress > 0 ? ' ' + Math.round(c.loadProgress * 100) + '%' : ''}`;
     }
     if (c.blocked) {
-      return 'O navegador bloqueou o som: clique no vídeo para começar ▶';
+      return msg().game.clickVideo;
     }
     if (c.waiting) {
-      return 'Carregando…';
+      return msg().game.buffering;
     }
     const next = this.notes[this.ptr];
     const gap = next ? next.time - t : 0;
-    return gap > 8 && !this.holding.size ? `Próxima nota em ${Math.ceil(gap)} s` : '';
+    return gap > 8 && !this.holding.size ? msg().game.nextNote(Math.ceil(gap)) : '';
   }
 
   private _finish(): void {

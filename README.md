@@ -188,6 +188,16 @@ A velocidade das notas é a de cada dificuldade e o vídeo toca no volume máxim
 sistema). Para acertar notas adiantadas ou atrasadas, ajuste o `inicioNoVideo` da música no
 `songs.json`.
 
+## Idiomas
+
+O jogo tem português e inglês. Sem escolha salva, usa o primeiro idioma da preferência do navegador
+que ele tiver (ou inglês, se não tiver nenhum). Dá para trocar em **Configurações → Idioma**.
+
+Os textos ficam em `src/i18n/` (`pt.ts` e `en.ts`). No código, use `msg().menu.songs…` na hora de
+mostrar; no `index.html`, `data-i18n="chave"` (conteúdo) ou `data-i18n-label="chave"` (title e
+aria-label), com as chaves da seção `html`. O `pt.ts` define quais textos existem, e o build falha se
+faltar algum no `en.ts`.
+
 ## Estrutura
 
 ```
@@ -201,6 +211,9 @@ src/
   concert.ts         cenário de show: refletores, palco, caixas de som, plateia
   input.ts           teclado e botões de toque
   gamepad.ts         controles de videogame (Gamepad API)
+  i18n/
+    index.ts         idioma em uso, detecção pelo navegador, msg(), erros traduzíveis
+    pt.ts, en.ts     textos de cada idioma
   config.ts          dificuldades, cores, teclas, pontuação
   utils/
     colors.ts        tipo Rgb, hexToRgb, rgba e mixRgb

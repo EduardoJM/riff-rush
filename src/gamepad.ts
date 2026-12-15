@@ -2,6 +2,8 @@
 // O navegador não avisa quando um botão é apertado: o estado é lido a cada
 // frame (poll) e comparado com o anterior para achar o que foi apertado/solto.
 
+import { msg } from './i18n/index.ts';
+
 /** Botões no layout "standard" da Gamepad API (Xbox / PlayStation). */
 export const PadButton = {
   A: 0, // ✕
@@ -125,9 +127,9 @@ export function padButtonLabel(button: number, style: PadStyle): string {
 /** Nome amigável do controle conectado. */
 export function padName(pad: Gamepad): string {
   if (padStyle(pad) === 'playstation') {
-    return 'Controle PlayStation';
+    return msg().controls.padPlayStation;
   }
-  return /xbox|xinput|045e/i.test(pad.id) ? 'Controle Xbox' : 'Controle';
+  return /xbox|xinput|045e/i.test(pad.id) ? msg().controls.padXbox : msg().controls.padGeneric;
 }
 
 export interface PadHandlers {

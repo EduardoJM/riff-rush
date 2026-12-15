@@ -9,8 +9,6 @@ export interface KeyBinding {
 export type DifficultyKey = 'easy' | 'medium' | 'hard' | 'expert';
 
 export interface Difficulty {
-  /** nome exibido no menu */
-  label: string;
   /** quantidade de pistas */
   lanes: number;
   /** janela de acerto (s) para mais ou para menos */
@@ -37,10 +35,10 @@ export const DEFAULT_KEYS: readonly KeyBinding[] = [
 export const RESERVED_CODES: readonly string[] = ['Escape', 'Space', 'Enter', 'NumpadEnter', 'ShiftRight', 'Tab'];
 
 export const DIFFICULTIES: Readonly<Record<DifficultyKey, Difficulty>> = {
-  easy:   { label: 'Fácil',   lanes: 3, window: 0.13, perfect: 0.05,  speed: 9 },
-  medium: { label: 'Médio',   lanes: 4, window: 0.11, perfect: 0.045, speed: 11 },
-  hard:   { label: 'Difícil', lanes: 5, window: 0.095, perfect: 0.04, speed: 13 },
-  expert: { label: 'Expert',  lanes: 5, window: 0.085, perfect: 0.035, speed: 15 },
+  easy:   { lanes: 3, window: 0.13, perfect: 0.05,  speed: 9 },
+  medium: { lanes: 4, window: 0.11, perfect: 0.045, speed: 11 },
+  hard:   { lanes: 5, window: 0.095, perfect: 0.04, speed: 13 },
+  expert: { lanes: 5, window: 0.085, perfect: 0.035, speed: 15 },
 };
 
 export const LEAD_IN = 3;            // segundos antes da música começar

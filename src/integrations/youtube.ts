@@ -1,6 +1,8 @@
 // Integração com a API de iframe do YouTube: carregamento do script, leitura
 // de links e os estados do player.
 
+import { msg, UserError } from '../i18n/index.ts';
+
 declare global {
   interface Window {
     YT?: typeof YT;
@@ -28,7 +30,7 @@ export function loadApi(): Promise<typeof YT> {
     s.src = 'https://www.youtube.com/iframe_api';
     s.onerror = () => {
       apiPromise = null;
-      reject(new Error('Não foi possível carregar o YouTube (sem internet?)'));
+      reject(new UserError(() => msg().errors.youtubeApi));
     };
     document.head.appendChild(s);
   });

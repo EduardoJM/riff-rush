@@ -14,6 +14,8 @@
 //     "cover": "charts/black-sabbath-iron-man/album.jpg", (opcional: capa do álbum)
 //     "charter": "SucreMondes"                       (opcional: quem fez as notas)
 //   }
+import { msg, UserError } from '../i18n/index.ts';
+import type { Messages } from '../i18n/pt.ts';
 import { parseChart, decodeChartText, parseIni, type ParsedChart } from './parseChart.ts';
 import { parseMid } from './parseMid.ts';
 import { ChartSong } from './chartSong.ts';
@@ -60,7 +62,7 @@ export interface BrokenLibrarySong {
   id: string;
   name: string;
   artist: string;
-  error: string;
+  error: UserError;
 }
 
 export type LibraryEntry = LibrarySong | BrokenLibrarySong;
@@ -77,7 +79,7 @@ async function fetchFile(path: string): Promise<Response> {
   // o servidor de desenvolvimento devolve o index.html para arquivos que não existem
   const html = (res.headers.get('content-type') || '').includes('text/html');
   if (!res.ok || html) {
-    throw new Error(`Arquivo não encontrado: ${path}`);
+    throw new UserError(() => msg().errors.fileNotFound(path));
   }
   return res;
 }
@@ -90,38 +92,38 @@ export function parseChartFile(buffer: ArrayBuffer, path: string): ParsedChart {
   return isMidPath(path) ? parseMid(buffer) : parseChart(decodeChartText(buffer));
 }
 
-/** Confere uma entrada do songs.json; devolve a mensagem de erro ou null. */
-export function validateEntry(entry: unknown): string | null {
+/** Confere uma entrada do songs.json; devolve qual é o problema ou null. */
+export function validateEntry(entry: unknown): keyof Messages['songsJson'] | null {
   if (!entry || typeof entry !== 'object') {
-    return 'entrada inválida';
+    return 'invalidEntry';
   }
   const e = entry as Record<string, unknown>;
   if (typeof e.nome !== 'string' || !e.nome.trim()) {
-    return 'falta "nome"';
+    return 'nome';
   }
   if (typeof e.banda !== 'string' || !e.banda.trim()) {
-    return 'falta "banda"';
+    return 'banda';
   }
   if (typeof e.chart !== 'string' || !CHART_FILE_RE.test(e.chart)) {
-    return '"chart" deve apontar para um arquivo .chart ou .mid';
+    return 'chart';
   }
   if (typeof e.youtube !== 'string' || !parseYouTubeId(e.youtube)) {
-    return '"youtube" não é um link do YouTube válido';
+    return 'youtube';
   }
   if (e.inicioNoVideo != null && !Number.isFinite(Number(e.inicioNoVideo))) {
-    return '"inicioNoVideo" deve ser um número (segundos)';
+    return 'inicioNoVideo';
   }
   if (e.pularInicio != null && !(Number(e.pularInicio) >= 0)) {
-    return '"pularInicio" deve ser um número de segundos (0 ou mais)';
+    return 'pularInicio';
   }
   if (e.ini != null && typeof e.ini !== 'string') {
-    return '"ini" deve ser um caminho';
+    return 'ini';
   }
   if (e.cover != null && typeof e.cover !== 'string') {
-    return '"cover" deve ser um caminho';
+    return 'cover';
   }
   if (e.charter != null && typeof e.charter !== 'string') {
-    return '"charter" deve ser um texto';
+    return 'charter';
   }
   return null;
 }
@@ -151,12 +153,13 @@ export async function fetchLibrary(): Promise<LibraryEntry[]> {
   try {
     data = await (await fetchFile('songs.json')).json();
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    throw new Error(err instanceof SyntaxError ? `songs.json não é um JSON válido: ${message}` : message, { cause: err });
+    throw err instanceof SyntaxError
+      ? new UserError(() => msg().errors.songsNotJson(err.message), { cause: err })
+      : err;
   }
   const list: unknown = Array.isArray(data) ? data : (data as { songs?: unknown } | null)?.songs;
   if (!Array.isArray(list)) {
-    throw new Error('songs.json precisa ter uma lista "songs".');
+    throw new UserError(() => msg().errors.songsNoList);
   }
   return list.map((entry: unknown, i): LibraryEntry => {
     const error = validateEntry(entry);
@@ -166,9 +169,9 @@ export async function fetchLibrary(): Promise<LibraryEntry[]> {
     const e = entry as { nome?: unknown; banda?: unknown } | null;
     return {
       id: `invalida:${i}`,
-      name: (typeof e?.nome === 'string' && e.nome.trim()) || `Música ${i + 1}`,
+      name: (typeof e?.nome === 'string' && e.nome.trim()) || `songs.json #${i + 1}`,
       artist: typeof e?.banda === 'string' ? e.banda : '',
-      error: `songs.json: ${error}`,
+      error: new UserError(() => `songs.json: ${msg().songsJson[error]}`),
     };
   });
 }

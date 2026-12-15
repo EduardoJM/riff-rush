@@ -24,6 +24,7 @@
     <meta name="twitter:card" content="summary_large_image" />
   </head>
   <body>
+    <!-- textos: data-i18n (conteúdo) e data-i18n-label (title e aria-label) são preenchidos por src/i18n -->
     <canvas id="scene"></canvas>
 
     <!-- Vídeo do YouTube acima da pista -->
@@ -33,18 +34,18 @@
     <div id="hud" class="hidden">
       <div class="hud-left">
         <div class="score" id="score">0</div>
-        <div class="combo"><span id="combo">0</span> <small>combo</small></div>
+        <div class="combo"><span id="combo">0</span> <small data-i18n="combo"></small></div>
       </div>
       <div class="hud-right">
         <div class="mult" id="mult">x1</div>
         <div class="energy-bar"><div class="energy-fill" id="energy"></div></div>
-        <div class="energy-hint" id="energyHint">ESPAÇO para ativar</div>
+        <div data-i18n="energyHint" class="energy-hint" id="energyHint"></div>
       </div>
       <div class="progress"><div id="progress"></div></div>
       <div class="judgement" id="judgement"></div>
       <div class="countdown" id="countdown"></div>
       <div class="video-status" id="videoStatus"></div>
-      <button class="pause-btn" id="pauseBtn" aria-label="Pausar">❚❚</button>
+      <button class="pause-btn" id="pauseBtn" data-i18n-label="pauseButton">❚❚</button>
       <div class="touch" id="touch"></div>
     </div>
 
@@ -52,11 +53,10 @@
     <section id="home" class="screen">
       <div class="home-col">
         <h1 class="app-logo home-logo">RIFF<span>RUSH</span></h1>
-        <p class="home-lead">Toque guitarra por cima do clipe. As notas descem no tempo do vídeo
-          e você acerta cada uma quando ela cruza a linha.</p>
+        <p class="home-lead" data-i18n="homeLead"></p>
         <div class="home-actions">
-          <button class="play" id="homePlay">ESCOLHER MÚSICA</button>
-          <button class="ghost" id="homeSettings">Controles</button>
+          <button data-i18n="homePlay" class="play" id="homePlay"></button>
+          <button data-i18n="homeSettings" class="ghost" id="homeSettings"></button>
         </div>
 
         <div class="home-songs" id="homeSongs" hidden>
@@ -67,28 +67,28 @@
         <ul class="features">
           <li>
             <div class="feature-art" aria-hidden="true"><div class="mult" id="homeMult" data-level="1">x1</div></div>
-            <div><h3>Combo até x4</h3>
-              <p>A cada 10 notas seguidas o multiplicador sobe. Um erro zera tudo.</p></div>
+            <div><h3 data-i18n="comboTitle"></h3>
+              <p data-i18n="comboText"></p></div>
           </li>
           <li>
             <div class="feature-art" aria-hidden="true"><div class="energy-bar"><div class="energy-fill" id="homeEnergy"></div></div></div>
-            <div><h3>Energia em dobro</h3>
-              <p>Complete as frases <span class="cyan">brilhantes</span> e, com meia barra, ative para dobrar os pontos: até x8.</p></div>
+            <div><h3 data-i18n="energyTitle"></h3>
+              <p data-i18n="energyText"></p></div>
           </li>
           <li>
             <div class="feature-art" aria-hidden="true"><div class="feature-diffs"><i></i><i></i><i></i><i></i></div></div>
-            <div><h3>Quatro dificuldades</h3>
-              <p>Do Fácil, com 3 pistas, ao Expert, com 5. O recorde de cada uma fica salvo.</p></div>
+            <div><h3 data-i18n="diffsTitle"></h3>
+              <p data-i18n="diffsText"></p></div>
           </li>
           <li>
             <div class="feature-art" aria-hidden="true"><div class="stars">★★★<span>★★</span></div></div>
-            <div><h3>A plateia comenta</h3>
-              <p>No fim da música, veja suas estrelas e o que o público achou do show.</p></div>
+            <div><h3 data-i18n="crowdTitle"></h3>
+              <p data-i18n="crowdText"></p></div>
           </li>
           <li class="feature-wide">
             <div class="home-keys" id="homeKeys" aria-hidden="true"></div>
-            <div><h3>Teclado, controle ou toque</h3>
-              <p>Troque qualquer tecla das pistas ou botão do controle. No celular, toque na tela.</p></div>
+            <div><h3 data-i18n="inputTitle"></h3>
+              <p data-i18n="inputText"></p></div>
           </li>
         </ul>
       </div>
@@ -122,26 +122,26 @@
           <!-- 1 · músicas -->
           <div class="page active" id="pageSongs">
             <header class="app-bar">
-              <button class="icon-btn back" data-back aria-label="Tela inicial" title="Tela inicial (Esc)">‹</button>
+              <button class="icon-btn back" data-back data-i18n-label="backHome">‹</button>
               <div class="app-logo">RIFF<span>RUSH</span></div>
-              <button class="icon-btn" id="openSettings" aria-label="Configurações" title="Configurações">
+              <button class="icon-btn" id="openSettings" data-i18n-label="settings">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
               </button>
             </header>
             <div class="page-title">
-              <h2>Músicas</h2>
+              <h2 data-i18n="songs"></h2>
               <small id="songCount"></small>
             </div>
             <div class="page-body">
-              <div class="songs" id="songList"><div class="song-empty">Carregando músicas…</div></div>
+              <div class="songs" id="songList"></div>
             </div>
           </div>
 
           <!-- 2 · dificuldade -->
           <div class="page" id="pageDiff">
             <header class="app-bar">
-              <button class="icon-btn back" data-back aria-label="Voltar" title="Voltar (Esc)">‹</button>
-              <div class="app-bar-title">Dificuldade</div>
+              <button class="icon-btn back" data-back data-i18n-label="back">‹</button>
+              <div data-i18n="difficulty" class="app-bar-title"></div>
               <span class="icon-btn-space"></span>
             </header>
             <div class="page-body">
@@ -155,14 +155,14 @@
                 </div>
               </div>
               <div class="diff-list" id="difficulty">
-                <button data-diff="easy"><span class="diff-name">Fácil</span><span class="diff-lanes"></span><span class="diff-best"></span></button>
-                <button data-diff="medium"><span class="diff-name">Médio</span><span class="diff-lanes"></span><span class="diff-best"></span></button>
-                <button data-diff="hard"><span class="diff-name">Difícil</span><span class="diff-lanes"></span><span class="diff-best"></span></button>
-                <button data-diff="expert"><span class="diff-name">Expert</span><span class="diff-lanes"></span><span class="diff-best"></span></button>
+                <button data-diff="easy"><span data-i18n="easy" class="diff-name"></span><span class="diff-lanes"></span><span class="diff-best"></span></button>
+                <button data-diff="medium"><span data-i18n="medium" class="diff-name"></span><span class="diff-lanes"></span><span class="diff-best"></span></button>
+                <button data-diff="hard"><span data-i18n="hard" class="diff-name"></span><span class="diff-lanes"></span><span class="diff-best"></span></button>
+                <button data-diff="expert"><span data-i18n="expert" class="diff-name"></span><span class="diff-lanes"></span><span class="diff-best"></span></button>
               </div>
             </div>
             <div class="page-foot">
-              <button class="play" id="playBtn" disabled>JOGAR</button>
+              <button data-i18n="play" class="play" id="playBtn" disabled></button>
               <div class="play-hint" id="playHint"></div>
             </div>
           </div>
@@ -170,8 +170,8 @@
           <!-- 3 · relatório do público (fim da música) -->
           <div class="page" id="pageResults">
             <header class="app-bar">
-              <button class="icon-btn back" data-back aria-label="Voltar" title="Voltar (Esc)">‹</button>
-              <div class="app-bar-title">Relatório do público</div>
+              <button class="icon-btn back" data-back data-i18n-label="back">‹</button>
+              <div data-i18n="report" class="app-bar-title"></div>
               <span class="icon-btn-space"></span>
             </header>
             <div class="page-body">
@@ -181,50 +181,52 @@
                   <div class="report-song-text"><strong id="resTitle"></strong><span id="resMeta"></span></div>
                 </div>
                 <div class="report-sat">
-                  <div class="sat-value"><b id="resAcc"></b><small>de satisfação</small></div>
+                  <div class="sat-value"><b id="resAcc"></b><small data-i18n="satisfaction"></small></div>
                   <div class="stars" id="resStars"></div>
                 </div>
-                <div class="report-score"><span>Pontuação</span><b id="resScore"></b></div>
+                <div class="report-score"><span data-i18n="score"></span><b id="resScore"></b></div>
                 <div class="res-record" id="resRecord"></div>
               </div>
-              <h3 class="feed-title">Comentários da plateia <small id="resCount"></small></h3>
+              <h3 class="feed-title"><span data-i18n="comments"></span> <small id="resCount"></small></h3>
               <ul class="feed" id="resFeed"></ul>
             </div>
             <div class="page-foot res-actions">
-              <button class="ghost" id="menuBtn">Menu</button>
-              <button class="play" id="againBtn">Jogar de novo</button>
+              <button data-i18n="menu" class="ghost" id="menuBtn"></button>
+              <button data-i18n="playAgain" class="play" id="againBtn"></button>
             </div>
           </div>
 
           <!-- configurações -->
           <div class="page" id="pageSettings">
             <header class="app-bar">
-              <button class="icon-btn back" data-back aria-label="Voltar" title="Voltar (Esc)">‹</button>
-              <div class="app-bar-title">Configurações</div>
+              <button class="icon-btn back" data-back data-i18n-label="back">‹</button>
+              <div data-i18n="settings" class="app-bar-title"></div>
               <span class="icon-btn-space"></span>
             </header>
             <div class="page-body">
               <div class="card">
-                <h2>Teclas</h2>
-                <div class="keys" id="keys"></div>
-                <div class="keys-hint" id="keysHint"></div>
-                <button type="button" class="link hidden" id="resetKeys">Restaurar padrão (A S J K L)</button>
+                <h2 data-i18n="language"></h2>
+                <div class="langs" id="langs"></div>
               </div>
               <div class="card">
-                <h2>Controle</h2>
+                <h2 data-i18n="keys"></h2>
+                <div class="keys" id="keys"></div>
+                <div class="keys-hint" id="keysHint"></div>
+                <button data-i18n="resetKeys" type="button" class="link hidden" id="resetKeys"></button>
+              </div>
+              <div class="card">
+                <h2 data-i18n="gamepad"></h2>
                 <div class="pad-status" id="padStatus"></div>
                 <div id="padSettings">
                   <div class="keys" id="padKeys"></div>
                   <div class="pad-actions" id="padActions"></div>
                 </div>
                 <div class="keys-hint" id="padHint"></div>
-                <button type="button" class="link hidden" id="resetPad"></button>
+                <button data-i18n="resetPad" type="button" class="link hidden" id="resetPad"></button>
               </div>
               <div class="card">
-                <h2>Como jogar</h2>
-                <p class="hint">Aperte a tecla quando a nota cruzar a linha e segure nas notas longas.
-                  Complete as frases <span class="cyan">brilhantes</span> e aperte <kbd>Espaço</kbd> para pontos
-                  em dobro. <kbd>Esc</kbd> pausa. Os botões do controle estão logo acima, em <b>Controle</b>.</p>
+                <h2 data-i18n="howTo"></h2>
+                <p class="hint" data-i18n="howToText"></p>
               </div>
             </div>
           </div>
@@ -268,10 +270,10 @@
     <!-- Pausa -->
     <section id="pause" class="screen hidden">
       <div class="panel small">
-        <h1>Pausado</h1>
-        <button class="play" id="resumeBtn">Continuar</button>
-        <button class="ghost" id="restartBtn">Reiniciar</button>
-        <button class="ghost" id="quitBtn">Menu</button>
+        <h1 data-i18n="paused"></h1>
+        <button data-i18n="resume" class="play" id="resumeBtn"></button>
+        <button data-i18n="restart" class="ghost" id="restartBtn"></button>
+        <button data-i18n="menu" class="ghost" id="quitBtn"></button>
       </div>
     </section>
 
