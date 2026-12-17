@@ -7,6 +7,7 @@ import { hexToRgb, rgba, type Rgb } from './utils/colors.ts';
 import { NoteState, type GameNote } from './game.ts';
 import type { Beat } from './chart/parseChart.ts';
 import { ConcertBackdrop, type ConcertFrame } from './concert.ts';
+import { TRACK_SHAKE, TrackShake } from './track/shake.ts';
 
 /** O que o Stage lê de cada nota para desenhar. */
 export type StageNote = Pick<GameNote, 'time' | 'end' | 'dur' | 'lane' | 'state' | 'holding' | 'releaseTime' | 'energy'>;
@@ -141,7 +142,7 @@ export class Stage {
   readonly ctx: CanvasRenderingContext2D;
   /** tempo de animação acumulado (s) */
   time: number;
-  shake: number;
+  readonly trackShake = new TrackShake();
   lanes: number;
   pressed: boolean[];
   flash: number[];
@@ -189,7 +190,6 @@ export class Stage {
     }
     this.ctx = ctx;
     this.time = 0;
-    this.shake = 0;
     this.lanes = 5;
     this.pressed = [];
     this.flash = [];
@@ -364,7 +364,7 @@ export class Stage {
   }
 
   missEffect(): void {
-    this.shake = Math.max(this.shake, 0.06);
+    this.trackShake.kick(TRACK_SHAKE.miss);
   }
 
   /** Raios caindo do céu nos trilhos da pista (energia ganha). */
@@ -383,7 +383,7 @@ export class Stage {
     }
     this.boltFlash = 1;
     this.railRgb = [255, 255, 255];
-    this.shake = Math.max(this.shake, 0.12);
+    this.trackShake.kick(TRACK_SHAKE.lightning);
   }
 
   private _sparksAt(x: number, y: number, rgb: Rgb, count: number, speed: number, life: number, size: number): void {
@@ -448,7 +448,7 @@ export class Stage {
   }
 
   energyBurst(): void {
-    this.shake = 0.25;
+    this.trackShake.kick(TRACK_SHAKE.energy);
     for (let i = 0; i < this.lanes; i++) {
       this._burst(i, ENERGY_RGB, 26, 1.8, 0.8, 0.07);
     }
@@ -838,10 +838,9 @@ export class Stage {
     }
     const pulse = Math.exp(-Math.max(0, v.t - lastBeat) * 7);
 
-    this.shake = Math.max(0, this.shake - dt * 0.8);
-    const sh = this.shake * this.P;
+    const shakeOffset = this.trackShake.update(dt, this.P);
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    g.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh + pulse * 1.5);
+    g.translate(shakeOffset.x, shakeOffset.y + pulse * 1.5);
 
     const frame: ConcertFrame = {
       W: this.W, H: this.H, cx: this.cx, hy: this.hy,
@@ -858,7 +857,7 @@ export class Stage {
     // pista subindo do pé da tela (início da partida)
     const rise = v.rise ?? 1;
     if (rise >= 1 && this.lastRise < 1) {
-      this.shake = Math.max(this.shake, 0.1);
+      this.trackShake.kick(TRACK_SHAKE.rise);
     }
     this.lastRise = rise;
     // ease-out cúbico: sobe rápido e freia chegando no lugar

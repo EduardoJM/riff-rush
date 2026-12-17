@@ -10,6 +10,7 @@ import type { ChartSong } from './chart/chartSong.ts';
 import type { Beat, SongNote } from './chart/parseChart.ts';
 import type { VideoClock } from './clock.ts';
 import type { Stage, StageView } from './stage.ts';
+import { REDUCED_MOTION, applauseShake, type Shake } from './hud/shake.ts';
 
 export enum NoteState {
   Pending = 0,
@@ -52,7 +53,7 @@ export interface GameHud {
   energyZap(): void;
   progress(p: number): void;
   countdown(v: number): void;
-  shake(x: number, y: number, deg: number): void;
+  shake(x: number, y: number, degrees: number): void;
   status(text: string): void;
   judge(text: string, kind: JudgeKind): void;
 }
@@ -82,21 +83,8 @@ export interface GameOptions {
   onFinish: (result: GameResult) => void;
 }
 
-/** Balanço da tela durante os aplausos. */
-interface Shake {
-  /** início (s) */
-  start: number;
-  /** duração (s) */
-  len: number;
-  /** intensidade */
-  amp: number;
-}
-
 /** acerto mínimo (0–1) para 2, 3, 4 e 5 estrelas */
 const STAR_ACCURACY: readonly number[] = [0.55, 0.75, 0.9, 0.97];
-const SHAKE_PX = 5;      // amplitude do balanço da tela nos aplausos (px)
-const SHAKE_DEG = 0.35;  // rotação máxima (graus)
-const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 export class Game {
   private readonly stage: Stage;
@@ -307,34 +295,27 @@ export class Game {
 
   /** Aplausos + tela balançando enquanto eles tocam. */
   private _applause(level: number): void {
-    void this.engine.playApplause(level).then((len) => {
-      if (!len || !this.running) {
+    void this.engine.playApplause(level).then((duration) => {
+      if (!duration || !this.running) {
         return;
       }
-      this.shake = { start: performance.now() / 1000, len, amp: 1 + Math.min(level, 4) * 0.25 };
+      this.shake = { start: performance.now() / 1000, duration, intensity: 1 + Math.min(level, 4) * 0.25 };
     });
   }
 
   /** Balanço lento da tela: sobe rápido, acompanha o fade-out dos aplausos. */
   private _updateShake(): void {
-    const s = this.shake;
-    if (!s) {
+    const shake = this.shake;
+    if (!shake) {
       return;
     }
-    const e = performance.now() / 1000 - s.start;
-    if (e >= s.len || REDUCED_MOTION.matches) {
+    const elapsed = performance.now() / 1000 - shake.start;
+    if (elapsed >= shake.duration || REDUCED_MOTION.matches) {
       this._stopShake();
       return;
     }
-    const fade = Math.min(1.2, s.len * 0.4);
-    const env = Math.min(1, e / 0.25) * Math.min(1, (s.len - e) / fade);
-    const a = SHAKE_PX * s.amp * env;
-    const w = 2 * Math.PI;
-    this.hud.shake(
-      a * Math.sin(w * 1.7 * e) + a * 0.35 * Math.sin(w * 3.1 * e + 0.7),
-      a * 0.6 * Math.sin(w * 2.3 * e + 1.3),
-      SHAKE_DEG * s.amp * env * Math.sin(w * 1.1 * e + 0.4),
-    );
+    const { x, y, degrees } = applauseShake(shake, elapsed);
+    this.hud.shake(x, y, degrees);
   }
 
   private _hit(n: GameNote, err: number): void {

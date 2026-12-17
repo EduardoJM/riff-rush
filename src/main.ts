@@ -21,6 +21,7 @@ import {
   LANGUAGES, UserError, detectLang, errorText, formatNumber, formatTime, getLang, isLang, msg, setLang, type Lang,
 } from './i18n/index.ts';
 import type { Point } from './utils/math/point.ts';
+import { REDUCED_MOTION, applyShake, celebrationShake } from './hud/shake.ts';
 
 declare global {
   interface Window {
@@ -98,7 +99,7 @@ class Hud implements GameHud {
     countdown: $('countdown'), status: $('videoStatus'),
   };
   // o que balança junto com os aplausos
-  private readonly shakeEls = [$('scene'), $('videoWrap'), $('hud')];
+  private readonly shakingElements = [$('scene'), $('videoWrap'), $('hud')];
   private zapTimer: number | undefined;
 
   private _set(k: string, v: unknown, fn: () => void): void {
@@ -157,14 +158,8 @@ class Hud implements GameHud {
     });
   }
   /** Desloca a tela inteira (pista, vídeo e HUD); 0, 0, 0 volta ao normal. */
-  shake(x: number, y: number, deg: number): void {
-    const still = !x && !y && !deg;
-    const tr = still ? '' : `${x.toFixed(2)}px ${y.toFixed(2)}px`;
-    const rot = still ? '' : `${deg.toFixed(3)}deg`;
-    for (const el of this.shakeEls) {
-      el.style.translate = tr; // propriedades separadas: não brigam com `transform` do CSS
-      el.style.rotate = rot;
-    }
+  shake(x: number, y: number, degrees: number): void {
+    applyShake(this.shakingElements, x, y, degrees);
   }
   status(text: string): void { this._set('status', text, () => (this.el.status.textContent = text)); }
   judge(text: string, cls: JudgeKind): void {
@@ -737,7 +732,6 @@ function showResults(r: GameResult): void {
 
 // ------------------------------------- fim da música: aplausos, tremor e raios
 
-const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
 let celebration: { stop(): void } | null = null; // comemoração em andamento
 
 /**
@@ -753,44 +747,33 @@ function celebrate(stars: number): void {
   }
 
   const timers: number[] = [];
-  let raf = 0;
-  const els = [$('scene'), $('menu')];
-  const t0 = performance.now() / 1000;
-  const DELAY = 0.35, DUR = 2.2; // começa quando o celular chega
+  let animationFrame = 0;
+  const shakingElements = [$('scene'), $('menu')];
+  const startTime = performance.now() / 1000;
+  const DELAY = 0.35, DURATION = 2.2; // começa quando o celular chega
 
   const shakeFrame = (): void => {
-    const e = performance.now() / 1000 - t0 - DELAY;
-    if (e >= DUR) {
+    const elapsed = performance.now() / 1000 - startTime - DELAY;
+    if (elapsed >= DURATION) {
       clear();
       return;
     }
-    if (e >= 0) {
-      // golpe forte no começo, que vai morrendo; frequências altas = chacoalhar
-      const env = Math.min(1, e / 0.08) * (1 - e / DUR) ** 2;
-      const a = 14 * power * env;
-      const w = 2 * Math.PI;
-      const x = a * (Math.sin(w * 7.3 * e) + 0.5 * Math.sin(w * 13.1 * e + 1.7));
-      const y = a * 0.7 * Math.sin(w * 9.7 * e + 0.6);
-      const r = 1.2 * power * env * Math.sin(w * 5.9 * e + 2.1);
-      for (const el of els) {
-        el.style.translate = `${x.toFixed(2)}px ${y.toFixed(2)}px`;
-        el.style.rotate = `${r.toFixed(3)}deg`;
-      }
+    if (elapsed >= 0) {
+      const { x, y, degrees } = celebrationShake(elapsed, DURATION, power);
+      applyShake(shakingElements, x, y, degrees);
     }
-    raf = requestAnimationFrame(shakeFrame);
+    animationFrame = requestAnimationFrame(shakeFrame);
   };
   const clear = (): void => {
-    cancelAnimationFrame(raf);
-    for (const el of els) {
-      el.style.translate = el.style.rotate = '';
-    }
+    cancelAnimationFrame(animationFrame);
+    applyShake(shakingElements, 0, 0, 0);
   };
-  raf = requestAnimationFrame(shakeFrame);
+  animationFrame = requestAnimationFrame(shakeFrame);
 
   // raios: o primeiro junto com a chegada do celular, depois alguns soltos
   const strikes = 3 + Math.round(stars * 0.8);
   for (let i = 0; i < strikes; i++) {
-    const at = i === 0 ? DELAY : DELAY + 0.15 + Math.random() * (DUR + 0.3);
+    const at = i === 0 ? DELAY : DELAY + 0.15 + Math.random() * (DURATION + 0.3);
     // 1 raio, às vezes 2 juntos
     timers.push(window.setTimeout(() => lightning(i === 0 ? 2 : 1 + Number(Math.random() < 0.35)), at * 1000));
   }
