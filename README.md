@@ -76,8 +76,7 @@ trocam a dificuldade), `Enter` escolhe (numa dificuldade, já começa a partida)
       "banda": "Banda",
       "ano": 1970,
       "youtube": "https://www.youtube.com/watch?v=XXXXXXXXXXX",
-      "inicioNoVideo": 12.5,
-      "pularInicio": 8,
+      "pularInicio": 2,
       "chart": "charts/banda-nome-da-musica/notes.chart",
       "ini": "charts/banda-nome-da-musica/song.ini",
       "cover": "charts/banda-nome-da-musica/album.jpg",
@@ -92,8 +91,7 @@ trocam a dificuldade), `Enter` escolhe (numa dificuldade, já começa a partida)
 | `nome`, `banda` | obrigatórios; têm prioridade sobre o que estiver no chart |
 | `ano` | opcional |
 | `youtube` | link do vídeo (watch, youtu.be, shorts, music.youtube.com ou só o ID). Precisa ser a mesma versão da música do chart |
-| `inicioNoVideo` | segundo do vídeo em que o tempo 0 do chart acontece (padrão 0). Clipes costumam ter introdução: comece com o segundo em que a música começa e ajuste até as notas baterem. Valores negativos também valem |
-| `pularInicio` | opcional: segundos a adiantar as notas (padrão 0). Com `32`, uma nota que estava em 35 s passa a cair em 3 s; as que ficariam antes do 0 são descartadas. O vídeo não muda: continua começando em `inicioNoVideo` |
+| `pularInicio` | opcional: ajuste das notas ao vídeo, em segundos (padrão 0). O vídeo sempre começa do 0, quando a contagem termina. Positivo adianta as notas: com `32`, uma nota que estava em 35 s do chart passa a cair em 3 s do vídeo, e as que ficariam antes do 0 são descartadas. Negativo atrasa: com `-12.5`, as notas esperam 12,5 s de introdução do clipe |
 | `chart` | caminho do `.chart` ou `.mid`, relativo a `public/` |
 | `ini` | opcional: caminho do `song.ini` (lê `delay`, `song_length`, `charter`) |
 | `charter` | opcional: quem fez as notas do chart. Aparece na tela de dificuldade; se faltar, usa o `charter` do `song.ini` ou do `.chart` |
@@ -185,8 +183,8 @@ ignoradas, como no `.chart`. As regras abaixo valem para os dois formatos.
 ## Sincronia
 
 A velocidade das notas é a de cada dificuldade e o vídeo toca no volume máximo (use o volume do
-sistema). Para acertar notas adiantadas ou atrasadas, ajuste o `inicioNoVideo` da música no
-`songs.json`.
+sistema). Para acertar notas adiantadas ou atrasadas, ajuste o `pularInicio` da música no
+`songs.json`: aumente se as notas chegam atrasadas em relação ao som, diminua se chegam adiantadas.
 
 ## Idiomas
 
