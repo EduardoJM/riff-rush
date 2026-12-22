@@ -227,7 +227,6 @@ export class VideoPlayer {
             }
             // 101 e 150: o dono do vídeo bloqueou a exibição incorporada
             const code: number = e.data;
-            console.log('[DBG] YT onError', code, 't', this.player?.getCurrentTime?.(), 'loaded', this.player?.getVideoLoadedFraction?.());
             this.fatal = FATAL_ERRORS.includes(code);
             this.error = new UserError(() => code === 101 || code === 150
               ? msg().errors.videoNotEmbeddable

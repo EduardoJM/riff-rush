@@ -106,7 +106,6 @@ export class VideoClock {
     if (!this.source) {
       return;
     }
-    console.log('[DBG] RELOAD', 'song', this.songTime.toFixed(2), 'err', String(this.video.error));
     this.phase = 'loading';
     this.bufferingAt = null;
     this.loadProgress = 0;
@@ -196,7 +195,6 @@ export class VideoClock {
   private _seekBack(now: number, to: number): void {
     if (now - this.lastSeekReq > RETRY_SEEK) {
       this.lastSeekReq = now;
-      console.log('[DBG] seekBack', to.toFixed(2), 'vid', this.video.time().toFixed(2), 'song', this.songTime.toFixed(2));
       this.video.seek(to);
     }
   }
@@ -220,7 +218,6 @@ export class VideoClock {
     }
     this.stalledAt = null;
     this.stalls++;
-    console.log('[DBG] stall', this.stalls, 'state', v.state);
     this._requestPlay(now);
     if (this.stalls >= MAX_STALLS && !v.broken) {
       this.blockedShown = true;
@@ -241,8 +238,6 @@ export class VideoClock {
   /** Avança o relógio; chamar uma vez por frame. */
   tick(): number {
     const now = performance.now() / 1000;
-    const dbg = `${this.phase}|${this.video.state}`;
-    if (dbg !== (this as any)._dbg) { (this as any)._dbg = dbg; console.log('[DBG] phase', dbg, 'song', this.songTime.toFixed(2), 'vid', this.video.player?.getCurrentTime?.()?.toFixed(2)); }
     const dt = now - this.last;
     this.last = now;
     if (this.paused) {
