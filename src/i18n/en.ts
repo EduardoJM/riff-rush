@@ -1,8 +1,8 @@
 // Textos em inglês.
 import type { Messages } from './pt.ts';
 
-const num = (n: number): string => n.toLocaleString('en-US');
-const pl = (n: number, one: string, many: string): string => `${num(n)} ${n === 1 ? one : many}`;
+const formatCount = (count: number): string => count.toLocaleString('en-US');
+const plural = (count: number, one: string, many: string): string => `${formatCount(count)} ${count === 1 ? one : many}`;
 
 export const en: Messages = {
   html: {
@@ -58,16 +58,16 @@ export const en: Messages = {
   },
 
   menu: {
-    songsToPlay: (n) => pl(n, 'song to play', 'songs to play'),
-    songCount: (n) => pl(n, 'song', 'songs'),
+    songsToPlay: (count) => plural(count, 'song to play', 'songs to play'),
+    songCount: (count) => plural(count, 'song', 'songs'),
     loadingSongs: 'Loading songs…',
     noSongs: 'No songs in the list. Put the chart in <code>public/charts/</code> and add the song to <code>public/songs.json</code>.',
-    songsFailed: (why) => `Could not load the song list: ${why}`,
+    songsFailed: (reason) => `Could not load the song list: ${reason}`,
     loadingChart: 'Loading chart…',
     chartUnreadable: 'This song\'s chart could not be read',
     fixSong: 'Fix this song in songs.json',
     charter: (name) => `Charted by ${name}`,
-    lanes: (n) => pl(n, 'lane', 'lanes'),
+    lanes: (count) => plural(count, 'lane', 'lanes'),
     unfinished: 'unfinished',
     unfinishedTitle: 'Unfinished difficulty in this chart (almost no notes)',
     missing: 'not available',
@@ -91,7 +91,7 @@ export const en: Messages = {
     loadingVideo: 'Loading video…',
     clickVideo: 'Your browser blocked the sound: click the video to start ▶',
     buffering: 'Loading…',
-    nextNote: (s) => `Next note in ${s} s`,
+    nextNote: (seconds) => `Next note in ${seconds} seconds`,
   },
 
   controls: {
@@ -113,7 +113,7 @@ export const en: Messages = {
     padConflict: (actions) =>
       `That button is already used for ${actions.join(' and ')}. Change ${actions.length > 1 ? 'one of them' : 'that action'} first.`,
     padReserved: 'The controller\'s center button can\'t be used.',
-    lane: (n) => `lane ${n}`,
+    lane: (count) => `lane ${count}`,
     energy: 'Energy',
     pause: 'Pause',
     confirm: 'Select (menu)',
@@ -122,9 +122,9 @@ export const en: Messages = {
 
   results: {
     newRecord: 'NEW RECORD!',
-    record: (score) => `Best: ${num(score)}`,
+    record: (score) => `Best: ${formatCount(score)}`,
     now: 'now',
-    minutes: (n) => `${n} min`,
+    minutes: (count) => `${count} min`,
   },
 
   audience: {
@@ -132,12 +132,12 @@ export const en: Messages = {
       'Randy Distortion', 'Frontrow Fiona', 'Air Guitar Uncle', 'Jess Headbanger', 'Big Mark at the Rail',
       'Lou Pickslide', 'Danny Moshpit', 'Carol Riff', 'Old Mr. Walter', 'Amped-Up Nina', 'Backstage Theo', 'Pogo Patty',
     ],
-    tagRecord: (score) => `Record · ${num(score)}`,
+    tagRecord: (score) => `Record · ${formatCount(score)}`,
     tagSatisfaction: (percent) => `Satisfaction · ${percent}`,
-    tagCombo: (n) => `Best combo · ${num(n)}`,
-    tagPerfect: (n) => `Perfect · ${num(n)}`,
-    tagGood: (n) => `Good · ${num(n)}`,
-    tagMiss: (n) => `Misses · ${num(n)}`,
+    tagCombo: (count) => `Best combo · ${formatCount(count)}`,
+    tagPerfect: (count) => `Perfect · ${formatCount(count)}`,
+    tagGood: (count) => `Good · ${formatCount(count)}`,
+    tagMiss: (count) => `Misses · ${formatCount(count)}`,
 
     record: [
       'NEW RECORD! I was there, and my grandkids will hear about it 🙌',
@@ -153,29 +153,29 @@ export const en: Messages = {
       'Went to the restroom and didn\'t miss a thing 😬'],
     stars1: ['I asked for a refund.', 'I think the band forgot to rehearse…', 'My ears are still recovering.'],
 
-    fullCombo: (n) => `FULL COMBO! ${pl(n, 'note', 'notes')} in a row without missing ONE. How??`,
-    comboHigh: (n) => [
-      `That streak of ${n} notes without a miss gave me chills 🤯`,
-      `I counted ${n} notes in a row without a slip. Yes, I counted. I'm that person.`,
+    fullCombo: (count) => `FULL COMBO! ${plural(count, 'note', 'notes')} in a row without missing ONE. How??`,
+    comboHigh: (count) => [
+      `That streak of ${count} notes without a miss gave me chills 🤯`,
+      `I counted ${count} notes in a row without a slip. Yes, I counted. I'm that person.`,
     ],
-    comboMid: (n) => `There was a stretch of ${n} clean notes in a row and the crowd went wild!`,
-    comboLow: (n) => `The longest streak was ${pl(n, 'note', 'notes')}… never quite got going 😅`,
+    comboMid: (count) => `There was a stretch of ${count} clean notes in a row and the crowd went wild!`,
+    comboLow: (count) => `The longest streak was ${plural(count, 'note', 'notes')}… never quite got going 😅`,
 
-    perfectHigh: (n) => [
-      `${n} notes dead on time. Are you a human metronome?`,
-      `I was watching closely: ${n} PERFECT notes. Respect.`,
+    perfectHigh: (count) => [
+      `${count} notes dead on time. Are you a human metronome?`,
+      `I was watching closely: ${count} PERFECT notes. Respect.`,
     ],
-    perfectMid: (n) => `${pl(n, 'perfect note', 'perfect notes')}, and the rest were almost there. Lovely to watch.`,
-    perfectLow: (n) => `Only ${pl(n, 'note', 'notes')} right on time… the drummer got lost.`,
+    perfectMid: (count) => `${plural(count, 'perfect note', 'perfect notes')}, and the rest were almost there. Lovely to watch.`,
+    perfectLow: (count) => `Only ${plural(count, 'note', 'notes')} right on time… the drummer got lost.`,
 
     goodNone: 'Not a single "close enough" note. Nailed it or nothing.',
-    goodMany: (n) => `${pl(n, 'note', 'notes')} a tiny bit off the beat, but the feeling was there 🎸`,
-    goodFew: (n) => `${n === 1 ? 'One note was' : `Some ${n} notes were`} slightly off, and nobody noticed. Except me.`,
+    goodMany: (count) => `${plural(count, 'note', 'notes')} a tiny bit off the beat, but the feeling was there 🎸`,
+    goodFew: (count) => `${count === 1 ? 'One note was' : `Some ${count} notes were`} slightly off, and nobody noticed. Except me.`,
 
     missNone: 'Zero misses. ZERO. That had to be lip-synced.',
-    missFew: (n) => `Only missed ${pl(n, 'note', 'notes')}, you could hardly tell.`,
-    missSome: (n) => `${pl(n, 'note', 'notes')} got lost along the way, but the show went on 💪`,
-    missMany: (n) => `${pl(n, 'missed note', 'missed notes')}… the bassist was glaring all night.`,
+    missFew: (count) => `Only missed ${plural(count, 'note', 'notes')}, you could hardly tell.`,
+    missSome: (count) => `${plural(count, 'note', 'notes')} got lost along the way, but the show went on 💪`,
+    missMany: (count) => `${plural(count, 'missed note', 'missed notes')}… the bassist was glaring all night.`,
   },
 
   songsJson: {
@@ -192,7 +192,7 @@ export const en: Messages = {
 
   errors: {
     fileNotFound: (path) => `File not found: ${path}`,
-    songsNotJson: (why) => `songs.json is not valid JSON: ${why}`,
+    songsNotJson: (reason) => `songs.json is not valid JSON: ${reason}`,
     songsNoList: 'songs.json must have a "songs" list.',
     noTrack: 'The chart has no 5-fret guitar, bass or keys track (drums are not supported).',
     noNotes: 'The chart has no notes.',

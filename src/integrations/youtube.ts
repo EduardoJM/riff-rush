@@ -1,7 +1,7 @@
 // Integração com a API de iframe do YouTube: carregamento do script, leitura
 // de links e os estados do player.
 
-import { msg, UserError } from '../i18n/index.ts';
+import { messages, UserError } from '../i18n/index.ts';
 
 declare global {
   interface Window {
@@ -21,45 +21,45 @@ export function loadApi(): Promise<typeof YT> {
     return apiPromise;
   }
   apiPromise = new Promise<typeof YT>((resolve, reject) => {
-    const prev = window.onYouTubeIframeAPIReady;
+    const previousCallback = window.onYouTubeIframeAPIReady;
     window.onYouTubeIframeAPIReady = () => {
-      prev?.();
+      previousCallback?.();
       resolve(window.YT);
     };
-    const s = document.createElement('script');
-    s.src = 'https://www.youtube.com/iframe_api';
-    s.onerror = () => {
+    const script = document.createElement('script');
+    script.src = 'https://www.youtube.com/iframe_api';
+    script.onerror = () => {
       apiPromise = null;
-      reject(new UserError(() => msg().errors.youtubeApi));
+      reject(new UserError(() => messages().errors.youtubeApi));
     };
-    document.head.appendChild(s);
+    document.head.appendChild(script);
   });
   return apiPromise;
 }
 
 /** Extrai o ID de um link do YouTube (watch, youtu.be, shorts, embed) ou ID puro. */
 export function parseYouTubeId(input: string | null | undefined): string | null {
-  const s = (input || '').trim();
-  if (!s) {
+  const text = (input || '').trim();
+  if (!text) {
     return null;
   }
-  if (/^[\w-]{11}$/.test(s)) {
-    return s;
+  if (/^[\w-]{11}$/.test(text)) {
+    return text;
   }
   try {
-    const u = new URL(s.startsWith('http') ? s : 'https://' + s);
-    const host = u.hostname.replace(/^www\.|^m\.|^music\./, '');
+    const url = new URL(text.startsWith('http') ? text : 'https://' + text);
+    const host = url.hostname.replace(/^www\.|^m\.|^music\./, '');
     if (host === 'youtu.be') {
-      return u.pathname.slice(1, 12) || null;
+      return url.pathname.slice(1, 12) || null;
     }
     if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
-      const v = u.searchParams.get('v');
-      if (v && /^[\w-]{11}$/.test(v)) {
-        return v;
+      const videoId = url.searchParams.get('v');
+      if (videoId && /^[\w-]{11}$/.test(videoId)) {
+        return videoId;
       }
-      const m = u.pathname.match(/^\/(?:embed|shorts|live|v)\/([\w-]{11})/);
-      if (m) {
-        return m[1];
+      const match = url.pathname.match(/^\/(?:embed|shorts|live|v)\/([\w-]{11})/);
+      if (match) {
+        return match[1];
       }
     }
   } catch {

@@ -32,7 +32,7 @@ export class Hud implements GameHud {
       this.elements.combo.parentElement?.classList.toggle('hot', value >= 30);
     });
   }
-  mult(value: number, energy: boolean): void {
+  multiplier(value: number, energy: boolean): void {
     const element = this.elements.multiplier;
     this._set('multiplier', value + (energy ? 'e' : ''), () => {
       element.textContent = 'x' + value;

@@ -234,7 +234,7 @@ src/
     audience.ts      comentários da plateia
     celebration.ts   aplausos, tremor e raios do fim da música
   i18n/
-    index.ts         idioma em uso, detecção pelo navegador, msg(), erros traduzíveis
+    index.ts         idioma em uso, detecção pelo navegador, messages(), erros traduzíveis
     pt.ts, en.ts     textos de cada idioma
   config.ts          dificuldades, cores, teclas, pontuação
   utils/

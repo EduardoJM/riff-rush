@@ -2,7 +2,7 @@
 import { DEFAULT_KEYS, LANE_COLORS, RESERVED_CODES } from '../config.ts';
 import { $ } from '../dom.ts';
 import { DEFAULT_PAD, assignPadButton, getPadSlot, padButtonLabel, padName, padStyle, type PadSlot } from '../gamepad.ts';
-import { msg } from '../i18n/index.ts';
+import { messages } from '../i18n/index.ts';
 import { keyLabel } from '../input.ts';
 import type { Settings } from '../settings.ts';
 import { toast } from '../toast.ts';
@@ -13,7 +13,7 @@ const PAD_ACTIONS = ['energy', 'pause', 'confirm', 'back'] as const satisfies re
 /** Nome de uma ação, para as mensagens. */
 function padSlotName(slot: PadSlot): string {
   const action = PAD_ACTIONS.find((action) => action === slot);
-  return action ? msg().controls[action].toLowerCase() : msg().controls.lane(Number(slot.slice(5)) + 1);
+  return action ? messages().controls[action].toLowerCase() : messages().controls.lane(Number(slot.slice(5)) + 1);
 }
 
 export interface ControlsSettingsOptions {
@@ -93,7 +93,7 @@ export class ControlsSettings {
     $('keys').innerHTML = settings.keys
       .map((binding, i) =>
         `<button class="keybind${capturing === i ? ' capturing' : ''}" data-lane="${i}" style="--c:${LANE_COLORS[i]}"
-          title="${escapeHtml(msg().controls.changeKey(i + 1))}">${capturing === i ? '…' : escapeHtml(binding.label)}</button>`)
+          title="${escapeHtml(messages().controls.changeKey(i + 1))}">${capturing === i ? '…' : escapeHtml(binding.label)}</button>`)
       .join('');
     $('homeKeys').innerHTML = settings.keys
       .map((binding, i) => `<span style="--c:${LANE_COLORS[i]}">${escapeHtml(binding.label)}</span>`)
@@ -101,8 +101,8 @@ export class ControlsSettings {
     const custom = settings.keys.some((binding, i) => binding.code !== DEFAULT_KEYS[i].code);
     $('resetKeys').classList.toggle('hidden', !custom);
     $('keysHint').textContent = capturing >= 0
-      ? msg().controls.pressKey(capturing + 1)
-      : msg().controls.keysHint;
+      ? messages().controls.pressKey(capturing + 1)
+      : messages().controls.keysHint;
   }
 
   /** Tecla apertada: se uma pista espera a nova tecla, fica com ela. */
@@ -123,7 +123,7 @@ export class ControlsSettings {
       return true;
     }
     if (RESERVED_CODES.includes(event.code)) {
-      toast(msg().controls.reservedKey);
+      toast(messages().controls.reservedKey);
       return true;
     }
     const next = { code: event.code, label: keyLabel(event) };
@@ -145,24 +145,24 @@ export class ControlsSettings {
     const style = padStyle(pad);
     const label = (slot: PadSlot): string => padCapturing === slot ? '…' : escapeHtml(padButtonLabel(getPadSlot(settings.pad, slot), style));
     const buttonClass = (slot: PadSlot): string => `keybind padbind${padCapturing === slot ? ' capturing' : ''}`;
-    $('padStatus').textContent = pad ? msg().controls.padConnected(padName(pad)) : msg().controls.padNone;
+    $('padStatus').textContent = pad ? messages().controls.padConnected(padName(pad)) : messages().controls.padNone;
     $('padStatus').classList.toggle('on', !!pad);
     $('padKeys').innerHTML = settings.pad.lanes
       .map((_, i) => {
         const slot: PadSlot = `lane:${i}`;
         return `<button class="${buttonClass(slot)}" data-slot="${slot}" style="--c:${LANE_COLORS[i]}"
-          title="${escapeHtml(msg().controls.padChangeLane(i + 1))}">${label(slot)}</button>`;
+          title="${escapeHtml(messages().controls.padChangeLane(i + 1))}">${label(slot)}</button>`;
       })
       .join('');
     $('padActions').innerHTML = PAD_ACTIONS
-      .map((slot) => `<div class="pad-row"><span>${escapeHtml(msg().controls[slot])}</span>
-        <button class="${buttonClass(slot)}" data-slot="${slot}" title="${escapeHtml(msg().controls.padChange)}">${label(slot)}</button></div>`)
+      .map((slot) => `<div class="pad-row"><span>${escapeHtml(messages().controls[slot])}</span>
+        <button class="${buttonClass(slot)}" data-slot="${slot}" title="${escapeHtml(messages().controls.padChange)}">${label(slot)}</button></div>`)
       .join('');
     const custom = JSON.stringify(settings.pad) !== JSON.stringify(DEFAULT_PAD);
     $('resetPad').classList.toggle('hidden', !custom);
     $('padHint').textContent = padCapturing
-      ? msg().controls.padPress(padSlotName(padCapturing))
-      : msg().controls.padHint;
+      ? messages().controls.padPress(padSlotName(padCapturing))
+      : messages().controls.padHint;
   }
 
   /** Botão apertado enquanto uma ação espera o novo botão. */
@@ -178,8 +178,8 @@ export class ControlsSettings {
       const slots: PadSlot[] = [...settings.pad.lanes.map((_, i): PadSlot => `lane:${i}`), ...PAD_ACTIONS];
       const users = slots.filter((otherSlot) => otherSlot !== slot && getPadSlot(settings.pad, otherSlot) === button).map(padSlotName);
       toast(assignment.conflict
-        ? msg().controls.padConflict(users)
-        : msg().controls.padReserved, 4000);
+        ? messages().controls.padConflict(users)
+        : messages().controls.padReserved, 4000);
       return true;
     }
     settings.pad = assignment.bindings;

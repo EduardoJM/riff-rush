@@ -2,7 +2,7 @@
 import type { LibraryEntry } from '../chart/library.ts';
 import { $, find } from '../dom.ts';
 import type { GameResult } from '../game.ts';
-import { formatNumber, msg } from '../i18n/index.ts';
+import { formatNumber, messages } from '../i18n/index.ts';
 import { fillCover } from '../menu/covers.ts';
 import { escapeHtml } from '../utils/html.ts';
 import { audienceComments, formatAccuracy } from './audience.ts';
@@ -22,12 +22,12 @@ const hueOf = (name: string): number => [...name].reduce((hue, character) => (hu
 export function renderResults(result: GameResult, { entry, title, previousBest, record }: ResultsPageInfo): void {
   fillCover($('resCover'), entry);
   $('resTitle').textContent = title;
-  $('resMeta').textContent = [entry?.artist, msg().html[result.diffKey]].filter(Boolean).join(' · ');
+  $('resMeta').textContent = [entry?.artist, messages().html[result.difficulty]].filter(Boolean).join(' · ');
   $('resAcc').textContent = formatAccuracy(result);
   $('resStars').innerHTML = '★'.repeat(result.stars) + '<span>' + '★'.repeat(5 - result.stars) + '</span>';
   $('resScore').textContent = formatNumber(result.score);
-  const previousText = previousBest ? msg().results.record(previousBest) : '';
-  $('resRecord').textContent = record ? msg().results.newRecord : previousText;
+  const previousText = previousBest ? messages().results.record(previousBest) : '';
+  $('resRecord').textContent = record ? messages().results.newRecord : previousText;
   const comments = audienceComments(result, record);
   $('resCount').textContent = `· ${comments.length}`;
   $('resFeed').innerHTML = comments.map((comment, i) => {
@@ -35,7 +35,7 @@ export function renderResults(result: GameResult, { entry, title, previousBest, 
     return `<li class="comment" style="--i:${i}">
       <span class="avatar" style="--h:${hueOf(comment.who)}">${escapeHtml(initials)}</span>
       <div class="comment-body">
-        <div class="comment-head"><strong>${escapeHtml(comment.who)}</strong><small>${i ? msg().results.minutes(i) : msg().results.now}</small></div>
+        <div class="comment-head"><strong>${escapeHtml(comment.who)}</strong><small>${i ? messages().results.minutes(i) : messages().results.now}</small></div>
         <p>${escapeHtml(comment.text)}</p>
         <div class="comment-foot"><span class="tag">${escapeHtml(comment.tag)}</span><span class="likes">♥ ${formatNumber(comment.likes)}</span></div>
       </div></li>`;

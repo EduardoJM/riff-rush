@@ -13,7 +13,7 @@
 //     "cover": "charts/black-sabbath-iron-man/album.jpg", (opcional: capa do álbum)
 //     "charter": "SucreMondes"                       (opcional: quem fez as notas)
 //   }
-import { msg, UserError } from '../i18n/index.ts';
+import { messages, UserError } from '../i18n/index.ts';
 import type { Messages } from '../i18n/pt.ts';
 import { parseChart, decodeChartText, parseIni, type ParsedChart } from './parseChart.ts';
 import { parseMid } from './parseMid.ts';
@@ -64,24 +64,24 @@ export interface BrokenLibrarySong {
 export type LibraryEntry = LibrarySong | BrokenLibrarySong;
 
 /** A entrada está correta no songs.json (tem vídeo e chart)? */
-export function isPlayable(e: LibraryEntry): e is LibrarySong {
-  return !e.error;
+export function isPlayable(entry: LibraryEntry): entry is LibrarySong {
+  return !entry.error;
 }
 
 const BASE = import.meta.env?.BASE_URL ?? '/';
 
 async function fetchFile(path: string): Promise<Response> {
-  const res = await fetch(BASE + path.replace(/^\/+/, ''), { cache: 'no-cache' });
+  const response = await fetch(BASE + path.replace(/^\/+/, ''), { cache: 'no-cache' });
   // o servidor de desenvolvimento devolve o index.html para arquivos que não existem
-  const html = (res.headers.get('content-type') || '').includes('text/html');
-  if (!res.ok || html) {
-    throw new UserError(() => msg().errors.fileNotFound(path));
+  const html = (response.headers.get('content-type') || '').includes('text/html');
+  if (!response.ok || html) {
+    throw new UserError(() => messages().errors.fileNotFound(path));
   }
-  return res;
+  return response;
 }
 
-export const CHART_FILE_RE = /\.(chart|midi?)$/i;
-const isMidPath = (p: string): boolean => /\.midi?$/i.test(p);
+export const CHART_FILE_PATTERN = /\.(chart|midi?)$/i;
+const isMidPath = (path: string): boolean => /\.midi?$/i.test(path);
 
 /** Interpreta o conteúdo de um chart, .chart ou .mid, pela extensão do arquivo. */
 export function parseChartFile(buffer: ArrayBuffer, path: string): ParsedChart {
@@ -93,46 +93,46 @@ export function validateEntry(entry: unknown): keyof Messages['songsJson'] | nul
   if (!entry || typeof entry !== 'object') {
     return 'invalidEntry';
   }
-  const e = entry as Record<string, unknown>;
-  if (typeof e.nome !== 'string' || !e.nome.trim()) {
+  const fields = entry as Record<string, unknown>;
+  if (typeof fields.nome !== 'string' || !fields.nome.trim()) {
     return 'nome';
   }
-  if (typeof e.banda !== 'string' || !e.banda.trim()) {
+  if (typeof fields.banda !== 'string' || !fields.banda.trim()) {
     return 'banda';
   }
-  if (typeof e.chart !== 'string' || !CHART_FILE_RE.test(e.chart)) {
+  if (typeof fields.chart !== 'string' || !CHART_FILE_PATTERN.test(fields.chart)) {
     return 'chart';
   }
-  if (typeof e.youtube !== 'string' || !parseYouTubeId(e.youtube)) {
+  if (typeof fields.youtube !== 'string' || !parseYouTubeId(fields.youtube)) {
     return 'youtube';
   }
-  if (e.pularInicio != null && !Number.isFinite(Number(e.pularInicio))) {
+  if (fields.pularInicio != null && !Number.isFinite(Number(fields.pularInicio))) {
     return 'pularInicio';
   }
-  if (e.ini != null && typeof e.ini !== 'string') {
+  if (fields.ini != null && typeof fields.ini !== 'string') {
     return 'ini';
   }
-  if (e.cover != null && typeof e.cover !== 'string') {
+  if (fields.cover != null && typeof fields.cover !== 'string') {
     return 'cover';
   }
-  if (e.charter != null && typeof e.charter !== 'string') {
+  if (fields.charter != null && typeof fields.charter !== 'string') {
     return 'charter';
   }
   return null;
 }
 
-function normalize(e: SongJsonEntry): LibrarySong {
+function normalize(entry: SongJsonEntry): LibrarySong {
   return {
-    id: 'lib:' + e.chart,
-    name: e.nome.trim(),
-    artist: e.banda.trim(),
-    year: e.ano ?? '',
-    videoId: parseYouTubeId(e.youtube) ?? '', // já validado: nunca vazio
-    skip: Number(e.pularInicio) || 0,
-    chart: e.chart,
-    ini: e.ini || null,
-    charter: e.charter?.trim() ?? '',
-    coverUrl: e.cover ? BASE + e.cover.replace(/^\/+/, '') : null,
+    id: 'lib:' + entry.chart,
+    name: entry.nome.trim(),
+    artist: entry.banda.trim(),
+    year: entry.ano ?? '',
+    videoId: parseYouTubeId(entry.youtube) ?? '', // já validado: nunca vazio
+    skip: Number(entry.pularInicio) || 0,
+    chart: entry.chart,
+    ini: entry.ini || null,
+    charter: entry.charter?.trim() ?? '',
+    coverUrl: entry.cover ? BASE + entry.cover.replace(/^\/+/, '') : null,
   };
 }
 
@@ -146,24 +146,24 @@ export async function fetchLibrary(): Promise<LibraryEntry[]> {
     data = await (await fetchFile('songs.json')).json();
   } catch (err) {
     throw err instanceof SyntaxError
-      ? new UserError(() => msg().errors.songsNotJson(err.message), { cause: err })
+      ? new UserError(() => messages().errors.songsNotJson(err.message), { cause: err })
       : err;
   }
   const list: unknown = Array.isArray(data) ? data : (data as { songs?: unknown } | null)?.songs;
   if (!Array.isArray(list)) {
-    throw new UserError(() => msg().errors.songsNoList);
+    throw new UserError(() => messages().errors.songsNoList);
   }
   return list.map((entry: unknown, i): LibraryEntry => {
     const error = validateEntry(entry);
     if (!error) {
       return normalize(entry as SongJsonEntry);
     }
-    const e = entry as { nome?: unknown; banda?: unknown } | null;
+    const fields = entry as { nome?: unknown; banda?: unknown } | null;
     return {
       id: `invalida:${i}`,
-      name: (typeof e?.nome === 'string' && e.nome.trim()) || `songs.json #${i + 1}`,
-      artist: typeof e?.banda === 'string' ? e.banda : '',
-      error: new UserError(() => `songs.json: ${msg().songsJson[error]}`),
+      name: (typeof fields?.nome === 'string' && fields.nome.trim()) || `songs.json #${i + 1}`,
+      artist: typeof fields?.banda === 'string' ? fields.banda : '',
+      error: new UserError(() => `songs.json: ${messages().songsJson[error]}`),
     };
   });
 }

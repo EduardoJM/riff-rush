@@ -20,44 +20,44 @@ export interface KeyboardOptions extends LaneHandlers {
    * Se retornar true, a tecla foi consumida pela tela de configuração e não
    * vai para o jogo.
    */
-  onCapture?: (e: KeyboardEvent) => boolean;
+  onCapture?: (event: KeyboardEvent) => boolean;
 }
 
 export function bindKeyboard({
   getKeys, onPress, onRelease, onEnergy, onPause, isPlaying, onCapture,
 }: KeyboardOptions): void {
-  const laneOf = (code: string): number => getKeys().findIndex((k) => k.code === code);
+  const laneOf = (code: string): number => getKeys().findIndex((binding) => binding.code === code);
 
-  window.addEventListener('keydown', (e) => {
-    if (onCapture?.(e)) {
-      e.preventDefault();
+  window.addEventListener('keydown', (event) => {
+    if (onCapture?.(event)) {
+      event.preventDefault();
       return;
     }
-    if (e.code === 'Escape') {
+    if (event.code === 'Escape') {
       onPause();
       return;
     }
     if (!isPlaying()) {
       return;
     }
-    if (e.code === 'Space' || e.code === 'ShiftRight' || e.code === 'Enter' || e.code === 'NumpadEnter') {
-      e.preventDefault();
-      if (!e.repeat) {
+    if (event.code === 'Space' || event.code === 'ShiftRight' || event.code === 'Enter' || event.code === 'NumpadEnter') {
+      event.preventDefault();
+      if (!event.repeat) {
         onEnergy();
       }
       return;
     }
-    const lane = laneOf(e.code);
+    const lane = laneOf(event.code);
     if (lane < 0) {
       return;
     }
-    e.preventDefault();
-    if (!e.repeat) {
+    event.preventDefault();
+    if (!event.repeat) {
       onPress(lane);
     }
   });
-  window.addEventListener('keyup', (e) => {
-    const lane = laneOf(e.code);
+  window.addEventListener('keyup', (event) => {
+    const lane = laneOf(event.code);
     if (lane >= 0) {
       onRelease(lane);
     }
@@ -70,28 +70,28 @@ export function bindKeyboard({
 }
 
 /** Rótulo curto para mostrar uma tecla capturada. */
-export function keyLabel(e: KeyboardEvent): string {
-  if (e.code.startsWith('Key')) {
-    return e.code.slice(3);
+export function keyLabel(event: KeyboardEvent): string {
+  if (event.code.startsWith('Key')) {
+    return event.code.slice(3);
   }
-  if (e.code.startsWith('Digit')) {
-    return e.code.slice(5);
+  if (event.code.startsWith('Digit')) {
+    return event.code.slice(5);
   }
-  if (e.code.startsWith('Numpad')) {
-    return 'N' + e.code.slice(6);
+  if (event.code.startsWith('Numpad')) {
+    return 'N' + event.code.slice(6);
   }
   const named: Record<string, string> = {
     ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓',
     ShiftLeft: '⇧', ControlLeft: 'Ctrl', ControlRight: 'Ctrl', AltLeft: 'Alt', AltRight: 'AltGr',
     Backspace: '⌫', CapsLock: 'Caps',
   };
-  if (named[e.code]) {
-    return named[e.code];
+  if (named[event.code]) {
+    return named[event.code];
   }
-  if (e.key && e.key.length === 1) {
-    return e.key.toUpperCase();
+  if (event.key && event.key.length === 1) {
+    return event.key.toUpperCase();
   }
-  return e.code.slice(0, 4);
+  return event.code.slice(0, 4);
 }
 
 /** Botões na tela para celular/tablet. */
@@ -103,24 +103,24 @@ export function buildTouch(
 ): void {
   container.innerHTML = '';
   for (let i = 0; i < lanes; i++) {
-    const b = document.createElement('button');
-    b.className = 'touch-lane';
-    b.style.setProperty('--c', LANE_COLORS[i]);
-    b.textContent = keys[i].label;
-    const up = (e: PointerEvent): void => { e.preventDefault(); onRelease(i); b.classList.remove('down'); };
-    b.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      b.setPointerCapture?.(e.pointerId);
+    const button = document.createElement('button');
+    button.className = 'touch-lane';
+    button.style.setProperty('--c', LANE_COLORS[i]);
+    button.textContent = keys[i].label;
+    const release = (event: PointerEvent): void => { event.preventDefault(); onRelease(i); button.classList.remove('down'); };
+    button.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      button.setPointerCapture?.(event.pointerId);
       onPress(i);
-      b.classList.add('down');
+      button.classList.add('down');
     });
-    b.addEventListener('pointerup', up);
-    b.addEventListener('pointercancel', up);
-    container.appendChild(b);
+    button.addEventListener('pointerup', release);
+    button.addEventListener('pointercancel', release);
+    container.appendChild(button);
   }
-  const en = document.createElement('button');
-  en.className = 'touch-energy';
-  en.textContent = '⚡';
-  en.addEventListener('pointerdown', (e) => { e.preventDefault(); onEnergy(); });
-  container.appendChild(en);
+  const energyButton = document.createElement('button');
+  energyButton.className = 'touch-energy';
+  energyButton.textContent = '⚡';
+  energyButton.addEventListener('pointerdown', (event) => { event.preventDefault(); onEnergy(); });
+  container.appendChild(energyButton);
 }

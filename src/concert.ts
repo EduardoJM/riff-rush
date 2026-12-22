@@ -13,17 +13,17 @@ const METAL = 'rgba(110,90,140,0.55)';
 
 /** Cor da paleta das luzes pelo índice, dando a volta (aceita índice negativo). */
 function lightAt(i: number): Rgb {
-  const n = LIGHT_RGB.length;
-  return LIGHT_RGB[((i % n) + n) % n];
+  const count = LIGHT_RGB.length;
+  return LIGHT_RGB[((i % count) + count) % count];
 }
 
 /** O que o cenário precisa saber da tela e da música em cada frame. */
 export interface ConcertFrame {
-  W: number;
-  H: number;
-  cx: number;
+  width: number;
+  height: number;
+  centerX: number;
   /** horizonte (y): onde fica o fundo do palco */
-  hy: number;
+  horizonY: number;
   /** tempo de animação (s) */
   time: number;
   /** 1 logo na batida, caindo até 0 */
@@ -60,11 +60,11 @@ interface Fan {
 }
 
 /** Braços levantados de uma pessoa, a partir de um sorteio de 0 a 1. */
-function armsUp(r: number): Fan['arms'] {
-  if (r < 0.25) {
+function armsUp(draw: number): Fan['arms'] {
+  if (draw < 0.25) {
     return 2;
   }
-  return r < 0.5 ? 1 : 0;
+  return draw < 0.5 ? 1 : 0;
 }
 
 export class ConcertBackdrop {
@@ -79,239 +79,239 @@ export class ConcertBackdrop {
       swing: 0.3 + Math.random() * 0.25,
     }));
     this.crowd = Array.from({ length: CROWD_SIZE }, (_, i) => {
-      const r = Math.random();
+      const draw = Math.random();
       return {
         x: (i + Math.random() * 0.8) / CROWD_SIZE,
         height: 0.1 + Math.random() * 0.07,
         size: 0.8 + Math.random() * 0.4,
         phase: Math.random() * Math.PI * 2,
         jump: 0.3 + Math.random() * 0.7,
-        arms: armsUp(r),
+        arms: armsUp(draw),
       };
     });
   }
 
   /** Fundo do palco: luzes, piso, caixas de som e treliça. Vai antes do sol/vídeo. */
-  drawBack(g: CanvasRenderingContext2D, f: ConcertFrame): void {
-    const trussY = Math.max(12, f.hy * 0.1);
-    const trussH = Math.min(14, Math.max(6, f.hy * 0.06));
-    const deckY = f.hy + (f.H - f.hy) * 0.1;
-    const left = f.W * 0.04, right = f.W * 0.96;
+  drawBack(context: CanvasRenderingContext2D, frame: ConcertFrame): void {
+    const trussY = Math.max(12, frame.horizonY * 0.1);
+    const trussHeight = Math.min(14, Math.max(6, frame.horizonY * 0.06));
+    const deckY = frame.horizonY + (frame.height - frame.horizonY) * 0.1;
+    const left = frame.width * 0.04, right = frame.width * 0.96;
 
-    this._drawDeck(g, f, deckY);
-    this._drawBeams(g, f, trussY + trussH * 2.2, left, right);
-    this._drawSpeakers(g, f, deckY);
-    this._drawTruss(g, trussY, trussH, left, right, deckY);
-    this._drawCans(g, f, trussY + trussH, trussH, left, right);
+    this._drawDeck(context, frame, deckY);
+    this._drawBeams(context, frame, trussY + trussHeight * 2.2, left, right);
+    this._drawSpeakers(context, frame, deckY);
+    this._drawTruss(context, trussY, trussHeight, left, right, deckY);
+    this._drawCans(context, frame, trussY + trussHeight, trussHeight, left, right);
   }
 
   /** Plateia em silhueta na parte de baixo. Vai antes da pista, que fica por cima. */
-  drawCrowd(g: CanvasRenderingContext2D, f: ConcertFrame): void {
-    const base = Math.min(f.H * 0.034, f.W * 0.035);
+  drawCrowd(context: CanvasRenderingContext2D, frame: ConcertFrame): void {
+    const base = Math.min(frame.height * 0.034, frame.width * 0.035);
     const bodies = new Path2D();
     const arms = new Path2D();
     for (const fan of this.crowd) {
-      const r = base * fan.size;
-      const sway = Math.sin(f.time * 1.3 + fan.phase) * r * 0.15;
-      const bob = f.pulse * fan.jump * r * 0.6 + Math.sin(f.time * 2 + fan.phase) * r * 0.08;
-      const x = fan.x * f.W + sway;
-      const shoulders = f.H * (1 - fan.height) - bob;
+      const radius = base * fan.size;
+      const sway = Math.sin(frame.time * 1.3 + fan.phase) * radius * 0.15;
+      const bounce = frame.pulse * fan.jump * radius * 0.6 + Math.sin(frame.time * 2 + fan.phase) * radius * 0.08;
+      const x = fan.x * frame.width + sway;
+      const shoulders = frame.height * (1 - fan.height) - bounce;
 
-      bodies.moveTo(x + 1.4 * r, shoulders);
-      bodies.roundRect(x - 1.4 * r, shoulders, 2.8 * r, f.H - shoulders + 4, r * 0.8);
-      bodies.moveTo(x + r, shoulders - r * 0.9);
-      bodies.arc(x, shoulders - r * 0.9, r, 0, Math.PI * 2);
+      bodies.moveTo(x + 1.4 * radius, shoulders);
+      bodies.roundRect(x - 1.4 * radius, shoulders, 2.8 * radius, frame.height - shoulders + 4, radius * 0.8);
+      bodies.moveTo(x + radius, shoulders - radius * 0.9);
+      bodies.arc(x, shoulders - radius * 0.9, radius, 0, Math.PI * 2);
 
-      const reach = shoulders - r * 2.6 - f.pulse * fan.jump * r * 0.6;
+      const reach = shoulders - radius * 2.6 - frame.pulse * fan.jump * radius * 0.6;
       if (fan.arms >= 1) {
-        arms.moveTo(x + 1.1 * r, shoulders + r * 0.3);
-        arms.lineTo(x + 1.6 * r + sway, reach);
+        arms.moveTo(x + 1.1 * radius, shoulders + radius * 0.3);
+        arms.lineTo(x + 1.6 * radius + sway, reach);
       }
       if (fan.arms === 2) {
-        arms.moveTo(x - 1.1 * r, shoulders + r * 0.3);
-        arms.lineTo(x - 1.6 * r + sway, reach);
+        arms.moveTo(x - 1.1 * radius, shoulders + radius * 0.3);
+        arms.lineTo(x - 1.6 * radius + sway, reach);
       }
     }
 
-    const armW = base * 0.55;
-    g.save();
-    g.lineCap = 'round';
-    g.lineJoin = 'round';
+    const armWidth = base * 0.55;
+    context.save();
+    context.lineCap = 'round';
+    context.lineJoin = 'round';
     // contorno colorido: a luz do palco batendo nas bordas
-    g.strokeStyle = rgba(this._lightColor(f), 0.25 + 0.35 * f.pulse);
-    g.lineWidth = 3;
-    g.stroke(bodies);
-    g.lineWidth = armW + 3;
-    g.stroke(arms);
+    context.strokeStyle = rgba(this._lightColor(frame), 0.25 + 0.35 * frame.pulse);
+    context.lineWidth = 3;
+    context.stroke(bodies);
+    context.lineWidth = armWidth + 3;
+    context.stroke(arms);
     // silhueta escura por cima
-    g.fillStyle = SILHOUETTE;
-    g.fill(bodies);
-    g.strokeStyle = SILHOUETTE;
-    g.lineWidth = armW;
-    g.stroke(arms);
-    g.restore();
+    context.fillStyle = SILHOUETTE;
+    context.fill(bodies);
+    context.strokeStyle = SILHOUETTE;
+    context.lineWidth = armWidth;
+    context.stroke(arms);
+    context.restore();
   }
 
   /** Cor geral das luzes agora: passa pelas cores das pistas, ou a da energia. */
-  private _lightColor(f: ConcertFrame): Rgb {
-    const step = f.time / COLOR_STEP;
+  private _lightColor(frame: ConcertFrame): Rgb {
+    const step = frame.time / COLOR_STEP;
     const i = Math.floor(step);
-    const k = step - i;
-    const smooth = k * k * (3 - 2 * k);
+    const blend = step - i;
+    const smooth = blend * blend * (3 - 2 * blend);
     const base = mixRgb(lightAt(i), lightAt(i + 1), smooth);
-    return mixRgb(base, f.energyRgb, f.energyMix);
+    return mixRgb(base, frame.energyRgb, frame.energyMix);
   }
 
   /** Cor de um refletor: cada um fica uma cor à frente do vizinho. */
-  private _spotColor(f: ConcertFrame, i: number): Rgb {
-    const step = Math.floor(f.time / COLOR_STEP) + i;
-    return mixRgb(lightAt(step), f.energyRgb, f.energyMix);
+  private _spotColor(frame: ConcertFrame, i: number): Rgb {
+    const step = Math.floor(frame.time / COLOR_STEP) + i;
+    return mixRgb(lightAt(step), frame.energyRgb, frame.energyMix);
   }
 
   private _spotX(spot: Spotlight, left: number, right: number): number {
     return left + (right - left) * spot.x;
   }
 
-  private _drawBeams(g: CanvasRenderingContext2D, f: ConcertFrame, y: number, left: number, right: number): void {
-    const len = f.H * 1.2;
-    const strength = 0.16 + 0.14 * f.pulse;
-    g.save();
-    g.globalCompositeOperation = 'lighter';
+  private _drawBeams(context: CanvasRenderingContext2D, frame: ConcertFrame, y: number, left: number, right: number): void {
+    const beamLength = frame.height * 1.2;
+    const strength = 0.16 + 0.14 * frame.pulse;
+    context.save();
+    context.globalCompositeOperation = 'lighter';
     this.spots.forEach((spot, i) => {
       const x = this._spotX(spot, left, right);
-      const angle = Math.PI / 2 + Math.sin(f.time * spot.speed + spot.phase) * spot.swing;
-      const dx = Math.cos(angle), dy = Math.sin(angle);
-      const ex = x + dx * len, ey = y + dy * len;
-      const spread = len * 0.11;
-      const col = this._spotColor(f, i);
-      const grad = g.createLinearGradient(x, y, ex, ey);
-      grad.addColorStop(0, rgba(col, strength));
-      grad.addColorStop(1, rgba(col, 0));
-      g.fillStyle = grad;
-      g.beginPath();
-      g.moveTo(x - dy * 3, y + dx * 3);
-      g.lineTo(ex - dy * spread, ey + dx * spread);
-      g.lineTo(ex + dy * spread, ey - dx * spread);
-      g.lineTo(x + dy * 3, y - dx * 3);
-      g.closePath();
-      g.fill();
+      const angle = Math.PI / 2 + Math.sin(frame.time * spot.speed + spot.phase) * spot.swing;
+      const directionX = Math.cos(angle), directionY = Math.sin(angle);
+      const endX = x + directionX * beamLength, endY = y + directionY * beamLength;
+      const spread = beamLength * 0.11;
+      const color = this._spotColor(frame, i);
+      const gradient = context.createLinearGradient(x, y, endX, endY);
+      gradient.addColorStop(0, rgba(color, strength));
+      gradient.addColorStop(1, rgba(color, 0));
+      context.fillStyle = gradient;
+      context.beginPath();
+      context.moveTo(x - directionY * 3, y + directionX * 3);
+      context.lineTo(endX - directionY * spread, endY + directionX * spread);
+      context.lineTo(endX + directionY * spread, endY - directionX * spread);
+      context.lineTo(x + directionY * 3, y - directionX * 3);
+      context.closePath();
+      context.fill();
     });
-    g.restore();
+    context.restore();
   }
 
-  private _drawDeck(g: CanvasRenderingContext2D, f: ConcertFrame, deckY: number): void {
-    const col = this._lightColor(f);
+  private _drawDeck(context: CanvasRenderingContext2D, frame: ConcertFrame, deckY: number): void {
+    const color = this._lightColor(frame);
     // piso do palco
-    const floor = g.createLinearGradient(0, f.hy, 0, deckY);
+    const floor = context.createLinearGradient(0, frame.horizonY, 0, deckY);
     floor.addColorStop(0, '#1d0b2c');
     floor.addColorStop(1, '#0e0518');
-    g.fillStyle = floor;
-    g.fillRect(-20, f.hy, f.W + 40, deckY - f.hy);
+    context.fillStyle = floor;
+    context.fillRect(-20, frame.horizonY, frame.width + 40, deckY - frame.horizonY);
 
     // luz batendo no fundo do palco
-    g.save();
-    g.globalCompositeOperation = 'lighter';
-    g.translate(f.cx, f.hy);
-    g.scale(1, 0.18);
-    const glow = g.createRadialGradient(0, 0, 0, 0, 0, f.W * 0.55);
-    glow.addColorStop(0, rgba(col, 0.22 + 0.18 * f.pulse));
-    glow.addColorStop(1, rgba(col, 0));
-    g.fillStyle = glow;
-    g.beginPath();
-    g.arc(0, 0, f.W * 0.55, 0, Math.PI * 2);
-    g.fill();
-    g.restore();
+    context.save();
+    context.globalCompositeOperation = 'lighter';
+    context.translate(frame.centerX, frame.horizonY);
+    context.scale(1, 0.18);
+    const glow = context.createRadialGradient(0, 0, 0, 0, 0, frame.width * 0.55);
+    glow.addColorStop(0, rgba(color, 0.22 + 0.18 * frame.pulse));
+    glow.addColorStop(1, rgba(color, 0));
+    context.fillStyle = glow;
+    context.beginPath();
+    context.arc(0, 0, frame.width * 0.55, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
 
     // fita de LED na borda da frente
-    g.save();
-    g.globalCompositeOperation = 'lighter';
-    g.strokeStyle = rgba(col, 0.15 + 0.2 * f.pulse);
-    g.lineWidth = 6;
-    g.beginPath();
-    g.moveTo(-20, deckY);
-    g.lineTo(f.W + 20, deckY);
-    g.stroke();
-    g.strokeStyle = rgba(col, 0.55 + 0.35 * f.pulse);
-    g.lineWidth = 1.5;
-    g.stroke();
-    g.restore();
+    context.save();
+    context.globalCompositeOperation = 'lighter';
+    context.strokeStyle = rgba(color, 0.15 + 0.2 * frame.pulse);
+    context.lineWidth = 6;
+    context.beginPath();
+    context.moveTo(-20, deckY);
+    context.lineTo(frame.width + 20, deckY);
+    context.stroke();
+    context.strokeStyle = rgba(color, 0.55 + 0.35 * frame.pulse);
+    context.lineWidth = 1.5;
+    context.stroke();
+    context.restore();
   }
 
-  private _drawSpeakers(g: CanvasRenderingContext2D, f: ConcertFrame, deckY: number): void {
-    const w = Math.min(90, Math.max(26, f.W * 0.07));
-    const h = w * 0.75;
-    const ring = rgba(this._lightColor(f), 0.25 + 0.3 * f.pulse);
-    for (const x of [f.W * 0.1, f.W * 0.9 - w]) {
-      for (let k = 0; k < 2; k++) {
-        const y = deckY - h * (k + 1);
-        g.fillStyle = '#0d0714';
-        g.fillRect(x, y, w, h);
-        g.strokeStyle = METAL;
-        g.lineWidth = 1;
-        g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  private _drawSpeakers(context: CanvasRenderingContext2D, frame: ConcertFrame, deckY: number): void {
+    const boxWidth = Math.min(90, Math.max(26, frame.width * 0.07));
+    const boxHeight = boxWidth * 0.75;
+    const ring = rgba(this._lightColor(frame), 0.25 + 0.3 * frame.pulse);
+    for (const x of [frame.width * 0.1, frame.width * 0.9 - boxWidth]) {
+      for (let stack = 0; stack < 2; stack++) {
+        const y = deckY - boxHeight * (stack + 1);
+        context.fillStyle = '#0d0714';
+        context.fillRect(x, y, boxWidth, boxHeight);
+        context.strokeStyle = METAL;
+        context.lineWidth = 1;
+        context.strokeRect(x + 0.5, y + 0.5, boxWidth - 1, boxHeight - 1);
         // alto-falante: pulsa na batida
-        const r = h * 0.32 * (1 + f.pulse * 0.08);
-        g.fillStyle = '#050208';
-        g.beginPath();
-        g.arc(x + w / 2, y + h * 0.55, r, 0, Math.PI * 2);
-        g.fill();
-        g.strokeStyle = ring;
-        g.lineWidth = 1.5;
-        g.stroke();
+        const radius = boxHeight * 0.32 * (1 + frame.pulse * 0.08);
+        context.fillStyle = '#050208';
+        context.beginPath();
+        context.arc(x + boxWidth / 2, y + boxHeight * 0.55, radius, 0, Math.PI * 2);
+        context.fill();
+        context.strokeStyle = ring;
+        context.lineWidth = 1.5;
+        context.stroke();
       }
     }
   }
 
   private _drawTruss(
-    g: CanvasRenderingContext2D, y: number, h: number, left: number, right: number, floorY: number,
+    context: CanvasRenderingContext2D, y: number, cell: number, left: number, right: number, floorY: number,
   ): void {
-    g.save();
-    g.strokeStyle = METAL;
-    g.lineWidth = 1.2;
-    g.beginPath();
+    context.save();
+    context.strokeStyle = METAL;
+    context.lineWidth = 1.2;
+    context.beginPath();
     // viga de cima
-    g.moveTo(left - h, y);
-    g.lineTo(right + h, y);
-    g.moveTo(left - h, y + h);
-    g.lineTo(right + h, y + h);
-    for (let x = left - h, up = true; x < right + h; x += h, up = !up) {
-      g.moveTo(x, up ? y : y + h);
-      g.lineTo(x + h, up ? y + h : y);
+    context.moveTo(left - cell, y);
+    context.lineTo(right + cell, y);
+    context.moveTo(left - cell, y + cell);
+    context.lineTo(right + cell, y + cell);
+    for (let x = left - cell, up = true; x < right + cell; x += cell, up = !up) {
+      context.moveTo(x, up ? y : y + cell);
+      context.lineTo(x + cell, up ? y + cell : y);
     }
     // torres dos lados
-    for (const cx of [left, right]) {
-      g.moveTo(cx - h / 2, y);
-      g.lineTo(cx - h / 2, floorY);
-      g.moveTo(cx + h / 2, y);
-      g.lineTo(cx + h / 2, floorY);
-      for (let ty = y, flip = true; ty < floorY; ty += h, flip = !flip) {
-        g.moveTo(flip ? cx - h / 2 : cx + h / 2, ty);
-        g.lineTo(flip ? cx + h / 2 : cx - h / 2, Math.min(ty + h, floorY));
+    for (const towerX of [left, right]) {
+      context.moveTo(towerX - cell / 2, y);
+      context.lineTo(towerX - cell / 2, floorY);
+      context.moveTo(towerX + cell / 2, y);
+      context.lineTo(towerX + cell / 2, floorY);
+      for (let towerY = y, flip = true; towerY < floorY; towerY += cell, flip = !flip) {
+        context.moveTo(flip ? towerX - cell / 2 : towerX + cell / 2, towerY);
+        context.lineTo(flip ? towerX + cell / 2 : towerX - cell / 2, Math.min(towerY + cell, floorY));
       }
     }
-    g.stroke();
-    g.restore();
+    context.stroke();
+    context.restore();
   }
 
   private _drawCans(
-    g: CanvasRenderingContext2D, f: ConcertFrame, y: number, size: number, left: number, right: number,
+    context: CanvasRenderingContext2D, frame: ConcertFrame, y: number, size: number, left: number, right: number,
   ): void {
     this.spots.forEach((spot, i) => {
       const x = this._spotX(spot, left, right);
-      g.fillStyle = '#1a1024';
-      g.fillRect(x - size / 2, y, size, size * 1.2);
+      context.fillStyle = '#1a1024';
+      context.fillRect(x - size / 2, y, size, size * 1.2);
       // lente acesa
-      g.save();
-      g.globalCompositeOperation = 'lighter';
-      const col = this._spotColor(f, i);
-      const lens = g.createRadialGradient(x, y + size * 1.2, 0, x, y + size * 1.2, size * 1.6);
-      lens.addColorStop(0, rgba(col, 0.9));
-      lens.addColorStop(1, rgba(col, 0));
-      g.fillStyle = lens;
-      g.beginPath();
-      g.arc(x, y + size * 1.2, size * 1.6, 0, Math.PI * 2);
-      g.fill();
-      g.restore();
+      context.save();
+      context.globalCompositeOperation = 'lighter';
+      const color = this._spotColor(frame, i);
+      const lens = context.createRadialGradient(x, y + size * 1.2, 0, x, y + size * 1.2, size * 1.6);
+      lens.addColorStop(0, rgba(color, 0.9));
+      lens.addColorStop(1, rgba(color, 0));
+      context.fillStyle = lens;
+      context.beginPath();
+      context.arc(x, y + size * 1.2, size * 1.6, 0, Math.PI * 2);
+      context.fill();
+      context.restore();
     });
   }
 }
