@@ -8,6 +8,8 @@ import { NoteState, type GameNote } from './game.ts';
 import type { Beat } from './chart/parseChart.ts';
 import { ConcertBackdrop, type ConcertFrame } from './concert.ts';
 import { TRACK_SHAKE, TrackShake } from './track/shake.ts';
+import { AmplifierCounter } from './track/amplifier.ts';
+import { amplifierImpacts, amplifierPose } from './track/amplifierDrop.ts';
 
 /** O que o Stage lê de cada nota para desenhar. */
 export type StageNote = Pick<GameNote, 'time' | 'end' | 'duration' | 'lane' | 'open' | 'state' | 'holding' | 'releaseTime' | 'energy'>;
@@ -23,6 +25,8 @@ export interface StageView {
   energyActive: boolean;
   /** pista entrando por baixo da tela: 0 = escondida, 1 = no lugar (padrão) */
   rise?: number;
+  /** combo atual, mostrado no amplificador do pé da pista; sem valor, não há amplificador */
+  combo?: number;
 }
 
 interface Particle {
@@ -83,6 +87,7 @@ const SHOWCASE_WIDTH = 0.48;     // largura da pista na tela inicial (fração d
 const BACKGROUND = '#07020f';
 const ENERGY = '#52f3ff';
 const OPEN_NOTE = '#b77dff'; // nota aberta: barra que atravessa todas as pistas
+const DUST_RGB: Rgb = [190, 178, 210]; // poeira quando o amplificador bate no chão
 const MULTIPLIER_COLORS: readonly string[] = ['#b9a8ff', '#b9a8ff', '#ffa31a', '#3dff7a', '#d04dff'];
 
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
@@ -163,8 +168,13 @@ export class Stage {
   /** rise do frame anterior, para tremer a tela quando a pista chega no lugar */
   private lastRise = 1;
   private readonly concert = new ConcertBackdrop();
+  private readonly amplifier = new AmplifierCounter();
+  /** segundos desde que a pista chegou no lugar (queda do amplificador); null = sem amplificador */
+  private amplifierElapsed: number | null = null;
   /** chamado sempre que o layout muda (resize, modo vídeo) */
   onLayout?: () => void;
+  /** chamado quando o amplificador bate no chão, com a força da batida (0 a 1) */
+  onAmplifierImpact?: (strength: number) => void;
 
   // layout, calculado em resize()
   pixelRatio = 1;
@@ -638,6 +648,65 @@ export class Stage {
     context.fill();
   }
 
+  /** Avança a queda do amplificador: começa quando a pista chega no lugar. */
+  private _updateAmplifier(view: StageView, deltaSeconds: number): void {
+    if (view.combo === undefined || (view.rise ?? 1) < 1) {
+      this.amplifierElapsed = null;
+      return;
+    }
+    const previous = this.amplifierElapsed ?? 0;
+    this.amplifierElapsed = (this.amplifierElapsed === null) ? 0 : previous + deltaSeconds;
+    const impact = amplifierImpacts(previous, this.amplifierElapsed);
+    if (impact > 0) {
+      this.trackShake.kick(TRACK_SHAKE.amplifier * impact);
+      this.onAmplifierImpact?.(impact);
+      const place = this._amplifierPlace();
+      if (place) {
+        const groundY = place.y + place.height;
+        for (const side of [-1, 1]) {
+          this._sparksAt(this.centerX + side * place.width * 0.42, groundY, DUST_RGB, Math.round(10 * impact), 0.9, 0.55, 0.05);
+        }
+      }
+    }
+  }
+
+  /** Lugar do amplificador no chão: entre os botões e a borda de baixo. */
+  private _amplifierPlace(): { y: number; width: number; height: number } | null {
+    const top = this.hitLineY + 0.38 * this.unitPixels;
+    const availableHeight = this.height - 4 - top;
+    if (availableHeight < 40) {
+      return null;
+    }
+    const highwayWidth = (this.lanes * LANE_WIDTH + 0.3) * this.unitPixels;
+    const width = Math.min(highwayWidth * 0.8, availableHeight * this.amplifier.aspect);
+    const height = width / this.amplifier.aspect;
+    return { y: top + (availableHeight - height) / 2, width, height };
+  }
+
+  /** Amplificador por cima das notas erradas e por baixo das demais, caindo do alto no começo da partida. */
+  private _drawAmplifier(combo: number): void {
+    const place = this._amplifierPlace();
+    if (!place || this.amplifierElapsed === null) {
+      return;
+    }
+    const pose = amplifierPose(this.amplifierElapsed);
+    const groundY = place.y + place.height;
+    const context = this.context;
+    // sombra no chão, que escurece conforme ele chega perto
+    const shadow = 1 - pose.fall;
+    if (shadow > 0) {
+      context.fillStyle = `rgba(0,0,0,${0.45 * shadow})`;
+      context.beginPath();
+      context.ellipse(this.centerX, groundY - place.height * 0.04, place.width * (0.3 + 0.22 * shadow), place.height * 0.08, 0, 0, Math.PI * 2);
+      context.fill();
+    }
+    // achata pela base: fica mais baixo e mais largo
+    const width = place.width * (1 + pose.squash * 0.6);
+    const height = place.height * (1 - pose.squash);
+    const lift = pose.fall * (groundY + 20) + pose.hop * place.height;
+    this.amplifier.draw(context, this.centerX - width / 2, groundY - height - lift, width, height, combo);
+  }
+
   private _drawTargets(pulse: number, deltaSeconds: number): void {
     const context = this.context;
     const half = (this.lanes * LANE_WIDTH + 0.3) / 2;
@@ -702,7 +771,12 @@ export class Stage {
     }
   }
 
-  private _drawNotes(view: StageView): void {
+  /**
+   * Desenha as notas de uma camada: `missed` são as que o jogador deixou passar
+   * (erradas e notas longas soltas antes do fim), que correm por baixo do
+   * amplificador; `live` são as demais, por cima dele.
+   */
+  private _drawNotes(view: StageView, layer: 'missed' | 'live'): void {
     const notes = view.notes || [];
     if (!notes.length) {
       return;
@@ -721,6 +795,10 @@ export class Stage {
       }
       const farDepth = sustain ? (note.end - time) * speed : (note.time - time) * speed;
       if (farDepth < -this.despawn) {
+        continue;
+      }
+      const letThrough = note.state === NoteState.Missed || (note.state === NoteState.Hit && !note.holding);
+      if (letThrough !== (layer === 'missed')) {
         continue;
       }
       visible.push(note);
@@ -948,7 +1026,13 @@ export class Stage {
     context.translate(0, drop);
     this._drawHighway(view, distance, pulse);
     this._drawTargets(pulse, deltaSeconds);
-    this._drawNotes(view);
+    // notas que passaram sem acerto correm por baixo do amplificador; as outras, por cima
+    this._drawNotes(view, 'missed');
+    this._updateAmplifier(view, deltaSeconds);
+    if (view.combo !== undefined) {
+      this._drawAmplifier(view.combo);
+    }
+    this._drawNotes(view, 'live');
     this._drawParticles(deltaSeconds);
     context.restore();
     this._drawLightning(deltaSeconds);

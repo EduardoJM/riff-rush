@@ -306,6 +306,70 @@ export class AudioEngine {
     rumbleSource.stop(now + 1.15);
   }
 
+  /**
+   * Amplificador batendo no chão: baque grave que afunda, pancada seca da
+   * caixa e as molas do reverb chacoalhando. `strength` (0 a 1) é a força da batida.
+   */
+  playThud(strength: number): void {
+    const { context, effectsGain } = this;
+    if (!context || !effectsGain || strength <= 0) {
+      return;
+    }
+    const now = context.currentTime;
+    const output = context.createGain();
+    output.gain.value = 1.6 * strength;
+    output.connect(effectsGain);
+
+    // baque: senoide grave que cai de tom, como um peso no palco
+    const boom = context.createOscillator();
+    const boomGain = context.createGain();
+    boom.type = 'sine';
+    boom.frequency.setValueAtTime(130, now);
+    boom.frequency.exponentialRampToValueAtTime(42, now + 0.25);
+    boomGain.gain.setValueAtTime(0.001, now);
+    boomGain.gain.exponentialRampToValueAtTime(1.2, now + 0.008);
+    boomGain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+    boom.connect(boomGain).connect(output);
+    boom.start(now);
+    boom.stop(now + 0.5);
+
+    // pancada da caixa: ruído curto em torno de 500 Hz
+    const knock = context.createBiquadFilter();
+    knock.type = 'bandpass';
+    knock.frequency.value = 520;
+    knock.Q.value = 1.2;
+    const knockGain = context.createGain();
+    knockGain.gain.setValueAtTime(0.9, now);
+    knockGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    const knockSource = context.createBufferSource();
+    knockSource.buffer = this._whiteNoise(context);
+    knockSource.connect(knock).connect(knockGain).connect(output);
+    knockSource.start(now, Math.random() * 0.5);
+    knockSource.stop(now + 0.14);
+
+    // molas do reverb: tons metálicos desafinados, tremendo e sumindo
+    const springGain = context.createGain();
+    springGain.gain.setValueAtTime(0.12 * strength, now + 0.01);
+    springGain.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
+    springGain.connect(output);
+    const wobble = context.createOscillator();
+    const wobbleDepth = context.createGain();
+    wobble.frequency.value = 23;
+    wobbleDepth.gain.value = 18;
+    wobble.connect(wobbleDepth);
+    for (const frequency of [233, 311, 467]) {
+      const spring = context.createOscillator();
+      spring.type = 'triangle';
+      spring.frequency.value = frequency * (0.98 + Math.random() * 0.04);
+      wobbleDepth.connect(spring.frequency);
+      spring.connect(springGain);
+      spring.start(now);
+      spring.stop(now + 0.75);
+    }
+    wobble.start(now);
+    wobble.stop(now + 0.75);
+  }
+
   /** Curva de saturação suave (tanh) para o WaveShaper. */
   private _softClip(drive: number): Float32Array<ArrayBuffer> {
     const size = 1024, curve = new Float32Array(size);

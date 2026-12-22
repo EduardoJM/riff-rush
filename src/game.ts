@@ -548,6 +548,7 @@ export class Game {
       energyActive: this.energyActive,
       // a contagem começa em -LEAD_IN: até lá a pista fica escondida
       rise: Math.min(1, Math.max(0, (this.frameTime + LEAD_IN) / HIGHWAY_RISE)),
+      combo: this.combo,
     };
   }
 }
