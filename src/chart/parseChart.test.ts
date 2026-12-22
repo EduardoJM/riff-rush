@@ -52,7 +52,7 @@ describe('parseChart', () => {
 
   it('lê andamentos e fórmulas de compasso', () => {
     expect(chart.tempos).toEqual([{ tick: 0, bpm: 120 }, { tick: 768, bpm: 240 }]);
-    expect(chart.timeSigs).toEqual([{ tick: 0, num: 4, den: 4 }]);
+    expect(chart.timeSignatures).toEqual([{ tick: 0, numerator: 4, denominator: 4 }]);
   });
 
   it('lê as seções, trocando _ por espaço', () => {
@@ -62,13 +62,13 @@ describe('parseChart', () => {
   it('separa notas, notas abertas, marcações e frases de energia', () => {
     const track = chart.tracks.Single?.Expert;
     expect(track?.notes).toEqual([
-      { tick: 0, fret: 0, len: 0 },
-      { tick: 192, fret: 1, len: 0 },
-      { tick: 384, fret: 2, len: 192 },
-      { tick: 576, fret: 'open', len: 0 },
-      { tick: 768, fret: 4, len: 20 },
+      { tick: 0, fret: 0, length: 0 },
+      { tick: 192, fret: 1, length: 0 },
+      { tick: 384, fret: 2, length: 192 },
+      { tick: 576, fret: 'open', length: 0 },
+      { tick: 768, fret: 4, length: 20 },
     ]);
-    expect(track?.phrases).toEqual([{ tick: 768, len: 192 }]);
+    expect(track?.phrases).toEqual([{ tick: 768, length: 192 }]);
     expect(track?.flags.get(192)).toEqual({ forced: true });
     expect(track?.flags.get(576)).toEqual({ tap: true });
   });
@@ -81,7 +81,7 @@ describe('parseChart', () => {
   it('usa 120 BPM e 4/4 quando o arquivo não informa', () => {
     const minimal = parseChart('[Song]\n{\n}\n[ExpertSingle]\n{\n0 = N 0 0\n}\n');
     expect(minimal.tempos).toEqual([{ tick: 0, bpm: 120 }]);
-    expect(minimal.timeSigs).toEqual([{ tick: 0, num: 4, den: 4 }]);
+    expect(minimal.timeSignatures).toEqual([{ tick: 0, numerator: 4, denominator: 4 }]);
     expect(minimal.resolution).toBe(192);
   });
 

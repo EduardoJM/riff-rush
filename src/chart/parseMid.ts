@@ -14,7 +14,7 @@
 //       abertas, tipo 4 = tap; dif 0–3 ou 0xFF (todas)
 
 import { messages, UserError } from '../i18n/index.ts';
-import type { ChartDiffName, NoteFlags, ParsedChart, Phrase, RawNote, Section, Tempo, TimeSig, Track } from './parseChart.ts';
+import type { ChartDifficultyName, NoteFlags, ParsedChart, Phrase, RawNote, Section, Tempo, TimeSignature, Track } from './parseChart.ts';
 
 /** Evento de uma trilha MIDI, com tick absoluto. */
 type MidiEvent =
@@ -26,18 +26,18 @@ type MidiEvent =
 interface MidiNote {
   tick: number;
   note: number;
-  len: number;
+  length: number;
 }
 
 /** Intervalo [início, fim) em ticks. */
 type Range = [number, number];
 
-const DIFF_BASE: Readonly<Record<ChartDiffName, number>> = { Easy: 60, Medium: 72, Hard: 84, Expert: 96 };
-const DIFF_BY_INDEX: readonly ChartDiffName[] = ['Easy', 'Medium', 'Hard', 'Expert'];
-const STAR_POWER = 116;
-const TAP = 104;
+const DIFFICULTY_BASE_NOTE: Readonly<Record<ChartDifficultyName, number>> = { Easy: 60, Medium: 72, Hard: 84, Expert: 96 };
+const DIFFICULTY_BY_INDEX: readonly ChartDifficultyName[] = ['Easy', 'Medium', 'Hard', 'Expert'];
+const STAR_POWER_NOTE = 116;
+const TAP_NOTE = 104;
 
-// nome da trilha no .mid → chave usada pelo .chart (ver INSTRUMENTS em parseChart.js)
+// nome da trilha no .mid → chave usada pelo .chart (ver INSTRUMENTS em parseChart.ts)
 const TRACK_KEYS: Readonly<Record<string, string>> = {
   'PART GUITAR': 'Single',
   'T1 GEMS': 'Single', // charts muito antigos
@@ -49,40 +49,41 @@ const TRACK_KEYS: Readonly<Record<string, string>> = {
 
 /** Leitor sequencial de bytes. */
 class Reader {
-  /** bytes */
-  readonly b: Uint8Array;
+  readonly bytes: Uint8Array;
   /** posição atual */
-  p = 0;
+  position = 0;
 
   constructor(bytes: Uint8Array) {
-    this.b = bytes;
+    this.bytes = bytes;
   }
-  get done(): boolean { return this.p >= this.b.length; }
-  u8(): number {
-    if (this.p >= this.b.length) {
+  get done(): boolean { return this.position >= this.bytes.length; }
+  readUint8(): number {
+    if (this.position >= this.bytes.length) {
       throw new UserError(() => messages().errors.midEnd);
     }
-    return this.b[this.p++];
+    return this.bytes[this.position++];
   }
-  u16(): number { return (this.u8() << 8) | this.u8(); }
-  u32(): number { return ((this.u8() << 24) | (this.u8() << 16) | (this.u8() << 8) | this.u8()) >>> 0; }
-  str(n: number): string { return String.fromCharCode(...this.bytes(n)); }
-  bytes(n: number): Uint8Array {
-    if (this.p + n > this.b.length) {
+  readUint16(): number { return (this.readUint8() << 8) | this.readUint8(); }
+  readUint32(): number {
+    return ((this.readUint8() << 24) | (this.readUint8() << 16) | (this.readUint8() << 8) | this.readUint8()) >>> 0;
+  }
+  readString(length: number): string { return String.fromCharCode(...this.readBytes(length)); }
+  readBytes(length: number): Uint8Array {
+    if (this.position + length > this.bytes.length) {
       throw new UserError(() => messages().errors.midEnd);
     }
-    const out = this.b.subarray(this.p, this.p + n);
-    this.p += n;
-    return out;
+    const slice = this.bytes.subarray(this.position, this.position + length);
+    this.position += length;
+    return slice;
   }
   /** Número de tamanho variável (7 bits por byte). */
-  vlq(): number {
-    let v = 0;
+  readVariableLength(): number {
+    let value = 0;
     for (let i = 0; i < 4; i++) {
-      const c = this.u8();
-      v = (v << 7) | (c & 0x7f);
-      if (!(c & 0x80)) {
-        return v;
+      const byte = this.readUint8();
+      value = (value << 7) | (byte & 0x7f);
+      if (!(byte & 0x80)) {
+        return value;
       }
     }
     throw new UserError(() => messages().errors.midVarLength);
@@ -92,43 +93,43 @@ class Reader {
 const decodeText = (bytes: Uint8Array): string => new TextDecoder('utf-8').decode(bytes).replace(/\0+$/, '');
 
 /** Lê os eventos de uma trilha, com tick absoluto. */
-function readTrack(r: Reader): MidiEvent[] {
+function readTrack(reader: Reader): MidiEvent[] {
   const events: MidiEvent[] = [];
   let tick = 0;
   let status = 0;
-  while (!r.done) {
-    tick += r.vlq();
-    const b = r.u8();
-    if (b === 0xff) {
-      const type = r.u8();
-      const data = r.bytes(r.vlq());
+  while (!reader.done) {
+    tick += reader.readVariableLength();
+    const byte = reader.readUint8();
+    if (byte === 0xff) {
+      const type = reader.readUint8();
+      const data = reader.readBytes(reader.readVariableLength());
       if (type === 0x2f) {
         break;
       } // fim da trilha
       events.push({ tick, kind: 'meta', type, data });
       continue;
     }
-    if (b === 0xf0 || b === 0xf7) {
-      events.push({ tick, kind: 'sysex', data: r.bytes(r.vlq()) });
+    if (byte === 0xf0 || byte === 0xf7) {
+      events.push({ tick, kind: 'sysex', data: reader.readBytes(reader.readVariableLength()) });
       continue;
     }
     // running status: o byte de status pode ser omitido e repetir o anterior
-    let d1: number;
-    if (b & 0x80) {
-      status = b;
-      d1 = r.u8();
+    let firstData: number;
+    if (byte & 0x80) {
+      status = byte;
+      firstData = reader.readUint8();
     } else {
       if (!status) {
         throw new UserError(() => messages().errors.midNoStatus);
       }
-      d1 = b;
+      firstData = byte;
     }
-    const cmd = status & 0xf0;
-    const d2 = cmd === 0xc0 || cmd === 0xd0 ? 0 : r.u8();
-    if (cmd === 0x90 && d2 > 0) {
-      events.push({ tick, kind: 'on', note: d1 });
-    } else if (cmd === 0x80 || cmd === 0x90) {
-      events.push({ tick, kind: 'off', note: d1 });
+    const command = status & 0xf0;
+    const secondData = command === 0xc0 || command === 0xd0 ? 0 : reader.readUint8();
+    if (command === 0x90 && secondData > 0) {
+      events.push({ tick, kind: 'on', note: firstData });
+    } else if (command === 0x80 || command === 0x90) {
+      events.push({ tick, kind: 'off', note: firstData });
     }
   }
   return events;
@@ -136,119 +137,119 @@ function readTrack(r: Reader): MidiEvent[] {
 
 /** Junta note on/off em notas com duração. */
 function pairNotes(events: MidiEvent[]): MidiNote[] {
-  const open = new Map<number, number[]>(); // nota → pilha de ticks de início
-  const out: MidiNote[] = [];
-  for (const e of events) {
-    if (e.kind === 'on') {
-      let starts = open.get(e.note);
+  const openNotes = new Map<number, number[]>(); // nota → pilha de ticks de início
+  const paired: MidiNote[] = [];
+  for (const event of events) {
+    if (event.kind === 'on') {
+      let starts = openNotes.get(event.note);
       if (!starts) {
         starts = [];
-        open.set(e.note, starts);
+        openNotes.set(event.note, starts);
       }
-      starts.push(e.tick);
-    } else if (e.kind === 'off') {
-      const starts = open.get(e.note);
+      starts.push(event.tick);
+    } else if (event.kind === 'off') {
+      const starts = openNotes.get(event.note);
       const tick = starts?.shift();
       if (tick !== undefined) {
-        out.push({ tick, note: e.note, len: e.tick - tick });
+        paired.push({ tick, note: event.note, length: event.tick - tick });
       }
     }
   }
   // note on sem note off: vira nota sem duração
-  for (const [note, starts] of open) {
+  for (const [note, starts] of openNotes) {
     for (const tick of starts) {
-      out.push({ tick, note, len: 0 });
+      paired.push({ tick, note, length: 0 });
     }
   }
-  return out.sort((a, b) => a.tick - b.tick || a.note - b.note);
+  return paired.sort((first, second) => first.tick - second.tick || first.note - second.note);
 }
 
 /** Intervalos [início, fim) ligados por SysEx "PS" de um tipo, por dificuldade. */
-function sysexRanges(events: MidiEvent[], wantType: number): Record<ChartDiffName, Range[]> {
-  const ranges: Record<ChartDiffName, Range[]> = { Easy: [], Medium: [], Hard: [], Expert: [] };
-  const startedAt: Partial<Record<ChartDiffName, number | null>> = {};
-  for (const e of events) {
-    if (e.kind !== 'sysex') {
+function sysexRanges(events: MidiEvent[], wantType: number): Record<ChartDifficultyName, Range[]> {
+  const ranges: Record<ChartDifficultyName, Range[]> = { Easy: [], Medium: [], Hard: [], Expert: [] };
+  const startedAt: Partial<Record<ChartDifficultyName, number | null>> = {};
+  for (const event of events) {
+    if (event.kind !== 'sysex') {
       continue;
     }
-    const d = e.data;
+    const data = event.data;
     // F0 já foi consumido: 50 53 00 00 <dif> <tipo> <liga> F7
-    if (d.length < 7 || d[0] !== 0x50 || d[1] !== 0x53 || d[2] !== 0x00 || d[3] !== 0x00) {
+    if (data.length < 7 || data[0] !== 0x50 || data[1] !== 0x53 || data[2] !== 0x00 || data[3] !== 0x00) {
       continue;
     }
-    if (d[5] !== wantType) {
+    if (data[5] !== wantType) {
       continue;
     }
-    const diffs = d[4] === 0xff ? DIFF_BY_INDEX : [DIFF_BY_INDEX[d[4]]].filter(Boolean);
-    for (const diff of diffs) {
-      if (d[6]) {
-        startedAt[diff] ??= e.tick;
+    const difficulties = data[4] === 0xff ? DIFFICULTY_BY_INDEX : [DIFFICULTY_BY_INDEX[data[4]]].filter(Boolean);
+    for (const difficulty of difficulties) {
+      if (data[6]) {
+        startedAt[difficulty] ??= event.tick;
       } else {
-        const start = startedAt[diff];
+        const start = startedAt[difficulty];
         if (start != null) {
-          ranges[diff].push([start, e.tick]);
-          startedAt[diff] = null;
+          ranges[difficulty].push([start, event.tick]);
+          startedAt[difficulty] = null;
         }
       }
     }
   }
-  for (const diff of DIFF_BY_INDEX) {
-    const start = startedAt[diff];
+  for (const difficulty of DIFFICULTY_BY_INDEX) {
+    const start = startedAt[difficulty];
     if (start != null) {
-      ranges[diff].push([start, Infinity]);
+      ranges[difficulty].push([start, Infinity]);
     }
   }
   return ranges;
 }
 
-const inRanges = (ranges: Range[], tick: number): boolean => ranges.some(([a, b]) => tick >= a && tick < b);
+const inRanges = (ranges: Range[], tick: number): boolean => ranges.some(([start, end]) => tick >= start && tick < end);
 
 /** Converte uma trilha de instrumento nas trilhas por dificuldade do .chart. */
-function buildInstrument(events: MidiEvent[]): Partial<Record<ChartDiffName, Track>> {
+function buildInstrument(events: MidiEvent[]): Partial<Record<ChartDifficultyName, Track>> {
   const notes = pairNotes(events);
   const openRanges = sysexRanges(events, 1);
   const tapRanges = sysexRanges(events, 4);
-  const phrases: Phrase[] = notes.filter((n) => n.note === STAR_POWER).map((n) => ({ tick: n.tick, len: n.len }));
-  const tapNotes = notes.filter((n) => n.note === TAP);
+  const phrases: Phrase[] = notes.filter((note) => note.note === STAR_POWER_NOTE).map((note) => ({ tick: note.tick, length: note.length }));
+  const tapNotes = notes.filter((note) => note.note === TAP_NOTE);
 
-  const out: Partial<Record<ChartDiffName, Track>> = {};
-  for (const diff of DIFF_BY_INDEX) {
-    const base = DIFF_BASE[diff];
+  const byDifficulty: Partial<Record<ChartDifficultyName, Track>> = {};
+  for (const difficulty of DIFFICULTY_BY_INDEX) {
+    const base = DIFFICULTY_BASE_NOTE[difficulty];
     const list: RawNote[] = [];
     const flags = new Map<number, NoteFlags>();
-    for (const n of notes) {
-      const k = n.note - base;
-      if (k >= 0 && k <= 4) {
+    for (const note of notes) {
+      const fretOffset = note.note - base;
+      if (fretOffset >= 0 && fretOffset <= 4) {
         // verde dentro de um trecho de notas abertas (SysEx) vira aberta
-        const fret = k === 0 && inRanges(openRanges[diff], n.tick) ? 'open' : k;
-        list.push({ tick: n.tick, fret, len: n.len });
-      } else if (k === -1) {
-        list.push({ tick: n.tick, fret: 'open', len: n.len }); // [ENHANCED_OPENS]
-      } else if (k === 5 || k === 6) {
-        const f = flags.get(n.tick) || {};
-        f.forced = true;
-        flags.set(n.tick, f);
+        const fret = fretOffset === 0 && inRanges(openRanges[difficulty], note.tick) ? 'open' : fretOffset;
+        list.push({ tick: note.tick, fret, length: note.length });
+      } else if (fretOffset === -1) {
+        list.push({ tick: note.tick, fret: 'open', length: note.length }); // [ENHANCED_OPENS]
+      } else if (fretOffset === 5 || fretOffset === 6) {
+        const noteFlags = flags.get(note.tick) || {};
+        noteFlags.forced = true;
+        flags.set(note.tick, noteFlags);
       }
     }
     if (!list.length) {
       continue;
     }
-    for (const n of list) {
-      const tap = inRanges(tapRanges[diff], n.tick) || tapNotes.some((t) => n.tick >= t.tick && n.tick < t.tick + Math.max(1, t.len));
+    for (const listed of list) {
+      const tap = inRanges(tapRanges[difficulty], listed.tick) || tapNotes.some((tapNote) => listed.tick >= tapNote.tick && listed.tick < tapNote.tick + Math.max(1, tapNote.length));
       if (tap) {
-        flags.set(n.tick, { ...flags.get(n.tick), tap: true });
+        flags.set(listed.tick, { ...flags.get(listed.tick), tap: true });
       }
     }
     // acordes têm um só sustain no .chart; no .mid cada nota tem o seu: mantém como está
-    out[diff] = { notes: list, phrases, flags };
+    byDifficulty[difficulty] = { notes: list, phrases, flags };
   }
-  return out;
+  return byDifficulty;
 }
 
 /** O arquivo começa com "MThd"? */
 export function isMidi(buffer: ArrayBuffer): boolean {
-  const b = new Uint8Array(buffer, 0, Math.min(4, buffer.byteLength));
-  return b.length === 4 && b[0] === 0x4d && b[1] === 0x54 && b[2] === 0x68 && b[3] === 0x64;
+  const bytes = new Uint8Array(buffer, 0, Math.min(4, buffer.byteLength));
+  return bytes.length === 4 && bytes[0] === 0x4d && bytes[1] === 0x54 && bytes[2] === 0x68 && bytes[3] === 0x64;
 }
 
 /**
@@ -256,15 +257,15 @@ export function isMidi(buffer: ArrayBuffer): boolean {
  * parseChart(). Lança erro se não for um MIDI válido.
  */
 export function parseMid(buffer: ArrayBuffer): ParsedChart {
-  const r = new Reader(new Uint8Array(buffer));
-  if (r.b.length < 14 || r.str(4) !== 'MThd') {
+  const reader = new Reader(new Uint8Array(buffer));
+  if (reader.bytes.length < 14 || reader.readString(4) !== 'MThd') {
     throw new UserError(() => messages().errors.notMid);
   }
-  const headerLen = r.u32();
-  const format = r.u16();
-  const trackCount = r.u16();
-  const division = r.u16();
-  r.bytes(headerLen - 6);
+  const headerLength = reader.readUint32();
+  const format = reader.readUint16();
+  const trackCount = reader.readUint16();
+  const division = reader.readUint16();
+  reader.readBytes(headerLength - 6);
   if (division & 0x8000) {
     throw new UserError(() => messages().errors.midSmpte);
   }
@@ -274,17 +275,17 @@ export function parseMid(buffer: ArrayBuffer): ParsedChart {
   const resolution = division || 480;
 
   const tracks: { name: string; events: MidiEvent[] }[] = [];
-  for (let i = 0; i < trackCount && !r.done; i++) {
-    const id = r.str(4);
-    const len = r.u32();
-    const body = r.bytes(len);
-    if (id !== 'MTrk') {
+  for (let i = 0; i < trackCount && !reader.done; i++) {
+    const chunkType = reader.readString(4);
+    const chunkLength = reader.readUint32();
+    const body = reader.readBytes(chunkLength);
+    if (chunkType !== 'MTrk') {
       continue;
     } // bloco desconhecido: ignora
     const events = readTrack(new Reader(body));
-    const nameEv = events.find((e) => e.kind === 'meta' && e.type === 0x03);
+    const nameEvent = events.find((event) => event.kind === 'meta' && event.type === 0x03);
     // (find não estreita o tipo da união sozinho)
-    const nameData = nameEv?.kind === 'meta' ? nameEv.data : null;
+    const nameData = nameEvent?.kind === 'meta' ? nameEvent.data : null;
     tracks.push({ name: nameData ? decodeText(nameData).trim() : '', events });
   }
   if (!tracks.length) {
@@ -293,61 +294,61 @@ export function parseMid(buffer: ArrayBuffer): ParsedChart {
 
   // andamentos e compassos: normalmente na trilha 0, mas aceita de qualquer uma
   const tempos: Tempo[] = [];
-  const timeSigs: TimeSig[] = [];
-  for (const t of tracks) {
-    if (TRACK_KEYS[t.name.toUpperCase()]) {
+  const timeSignatures: TimeSignature[] = [];
+  for (const track of tracks) {
+    if (TRACK_KEYS[track.name.toUpperCase()]) {
       continue;
     }
-    for (const e of t.events) {
-      if (e.kind !== 'meta') {
+    for (const event of track.events) {
+      if (event.kind !== 'meta') {
         continue;
       }
-      if (e.type === 0x51 && e.data.length >= 3) {
-        const usPerBeat = (e.data[0] << 16) | (e.data[1] << 8) | e.data[2];
-        if (usPerBeat > 0) {
-          tempos.push({ tick: e.tick, bpm: 60e6 / usPerBeat });
+      if (event.type === 0x51 && event.data.length >= 3) {
+        const microsecondsPerBeat = (event.data[0] << 16) | (event.data[1] << 8) | event.data[2];
+        if (microsecondsPerBeat > 0) {
+          tempos.push({ tick: event.tick, bpm: 60e6 / microsecondsPerBeat });
         }
-      } else if (e.type === 0x58 && e.data.length >= 2 && e.data[0] > 0) {
-        timeSigs.push({ tick: e.tick, num: e.data[0], den: Math.pow(2, e.data[1]) });
+      } else if (event.type === 0x58 && event.data.length >= 2 && event.data[0] > 0) {
+        timeSignatures.push({ tick: event.tick, numerator: event.data[0], denominator: Math.pow(2, event.data[1]) });
       }
     }
   }
-  tempos.sort((a, b) => a.tick - b.tick);
+  tempos.sort((first, second) => first.tick - second.tick);
   if (!tempos.length || tempos[0].tick > 0) {
     tempos.unshift({ tick: 0, bpm: tempos[0]?.bpm || 120 });
   }
-  timeSigs.sort((a, b) => a.tick - b.tick);
-  if (!timeSigs.length || timeSigs[0].tick > 0) {
-    timeSigs.unshift({ tick: 0, num: 4, den: 4 });
+  timeSignatures.sort((first, second) => first.tick - second.tick);
+  if (!timeSignatures.length || timeSignatures[0].tick > 0) {
+    timeSignatures.unshift({ tick: 0, numerator: 4, denominator: 4 });
   }
 
   // seções da música (trilha EVENTS)
   const sections: Section[] = [];
-  const events = tracks.find((t) => t.name.toUpperCase() === 'EVENTS');
-  for (const e of events?.events || []) {
-    if (e.kind !== 'meta' || (e.type !== 0x01 && e.type !== 0x06)) {
+  const eventsTrack = tracks.find((track) => track.name.toUpperCase() === 'EVENTS');
+  for (const event of eventsTrack?.events || []) {
+    if (event.kind !== 'meta' || (event.type !== 0x01 && event.type !== 0x06)) {
       continue;
     }
-    const text = decodeText(e.data).trim().replace(/^\[(.*)\]$/, '$1');
-    const m = text.match(/^(?:section|prc)[ _](.+)$/);
-    if (m) {
-      sections.push({ tick: e.tick, name: m[1].replace(/_/g, ' ') });
+    const text = decodeText(event.data).trim().replace(/^\[(.*)\]$/, '$1');
+    const match = text.match(/^(?:section|prc)[ _](.+)$/);
+    if (match) {
+      sections.push({ tick: event.tick, name: match[1].replace(/_/g, ' ') });
     }
   }
 
   const instruments: ParsedChart['tracks'] = {};
-  for (const t of tracks) {
-    const key = TRACK_KEYS[t.name.toUpperCase()];
+  for (const track of tracks) {
+    const key = TRACK_KEYS[track.name.toUpperCase()];
     if (!key || instruments[key]) {
       continue;
     }
-    const diffs = buildInstrument(t.events);
-    if (Object.keys(diffs).length) {
-      instruments[key] = diffs;
+    const difficulties = buildInstrument(track.events);
+    if (Object.keys(difficulties).length) {
+      instruments[key] = difficulties;
     }
   }
 
   // o .mid não tem [Song]: nome, artista e offset vêm do song.ini
   // (o nome da trilha 0 costuma ser lixo, como "wewillrockyou1")
-  return { meta: {}, resolution, offset: 0, tempos, timeSigs, sections, tracks: instruments };
+  return { meta: {}, resolution, offset: 0, tempos, timeSignatures, sections, tracks: instruments };
 }

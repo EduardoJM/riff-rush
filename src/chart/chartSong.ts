@@ -2,7 +2,7 @@
 // vídeo do YouTube.
 
 import { messages, UserError } from '../i18n/index.ts';
-import { CHART_DIFFS, pickInstrument, buildNotes, buildBeats } from './parseChart.ts';
+import { CHART_DIFFICULTIES, pickInstrument, buildNotes, buildBeats } from './parseChart.ts';
 import type { Beat, Instrument, ParsedChart, SongNote } from './parseChart.ts';
 import { DIFFICULTIES, type DifficultyKey } from '../config.ts';
 
@@ -87,29 +87,29 @@ export class ChartSong {
     this.id = info.id || `chart:${this.artistName} - ${this.title}`;
 
     const track = chart.tracks[this.instrument.key] ?? {};
-    this.available = (Object.keys(CHART_DIFFS) as DifficultyKey[]).filter((k) => track[CHART_DIFFS[k]]);
+    this.available = (Object.keys(CHART_DIFFICULTIES) as DifficultyKey[]).filter((difficulty) => track[CHART_DIFFICULTIES[difficulty]]);
 
     const built = this.available
-      .map((d): [DifficultyKey, BuiltChart] => [d, this.buildChart(d)])
-      .filter(([, c]) => c.notes.length);
-    const first = Math.min(...built.map(([, c]) => c.start));
-    const last = Math.max(...built.map(([, c]) => c.end));
+      .map((difficulty): [DifficultyKey, BuiltChart] => [difficulty, this.buildChart(difficulty)])
+      .filter(([, builtChart]) => builtChart.notes.length);
+    const first = Math.min(...built.map(([, builtChart]) => builtChart.start));
+    const last = Math.max(...built.map(([, builtChart]) => builtChart.end));
     const iniLength = Number(ini.song_length) / 1000 - this.skip;
     // tamanho da música: o do song.ini, se houver; senão, até a última nota
     const songEnd = iniLength > 0 ? iniLength : last;
     const span = Math.max(1, Math.min(songEnd, last) - first);
 
     this.incomplete = [];
-    for (const [d, c] of built) {
-      const covered = Math.min(c.end, songEnd) - Math.max(c.start, first);
+    for (const [difficulty, builtChart] of built) {
+      const covered = Math.min(builtChart.end, songEnd) - Math.max(builtChart.start, first);
       if (covered / span < MIN_COVERAGE) {
-        this.incomplete.push(d);
+        this.incomplete.push(difficulty);
       }
     }
-    this.available = built.map(([d]) => d).filter((d) => !this.incomplete.includes(d));
+    this.available = built.map(([difficulty]) => difficulty).filter((difficulty) => !this.incomplete.includes(difficulty));
     if (!this.available.length) {
       // nada passou no critério: melhor deixar jogar do que bloquear tudo
-      this.available = built.map(([d]) => d);
+      this.available = built.map(([difficulty]) => difficulty);
       this.incomplete = [];
     }
     if (!this.available.length) {
@@ -123,28 +123,28 @@ export class ChartSong {
   }
 
   get artist(): string {
-    const diffs = this.available.map((d) => messages().html[d]).join(', ');
-    return [this.artistName, messages().instrument[this.instrument.key], diffs].filter(Boolean).join(' · ');
+    const difficulties = this.available.map((difficulty) => messages().html[difficulty]).join(', ');
+    return [this.artistName, messages().instrument[this.instrument.key], difficulties].filter(Boolean).join(' · ');
   }
 
-  hasDifficulty(d: DifficultyKey): boolean {
-    return this.available.includes(d);
+  hasDifficulty(difficulty: DifficultyKey): boolean {
+    return this.available.includes(difficulty);
   }
 
-  buildChart(diffKey: DifficultyKey): BuiltChart {
-    const cached = this._charts[diffKey];
+  buildChart(difficulty: DifficultyKey): BuiltChart {
+    const cached = this._charts[difficulty];
     if (cached) {
       return cached;
     }
-    const res = buildNotes(this.chart, this.instrument.key, CHART_DIFFS[diffKey], this.delay);
-    if (!res) {
-      throw new UserError(() => messages().errors.noDifficulty(messages().html[diffKey]));
+    const result = buildNotes(this.chart, this.instrument.key, CHART_DIFFICULTIES[difficulty], this.delay);
+    if (!result) {
+      throw new UserError(() => messages().errors.noDifficulty(messages().html[difficulty]));
     }
-    const lanes = Math.min(5, Math.max(DIFFICULTIES[diffKey].lanes, res.maxFret + 1));
+    const lanes = Math.min(5, Math.max(DIFFICULTIES[difficulty].lanes, result.maxFret + 1));
     // pularInicio: as notas que ficaram antes do zero são descartadas
-    const notes = res.notes.filter((n) => n.time >= 0);
+    const notes = result.notes.filter((note) => note.time >= 0);
     const start = notes.length ? notes[0].time : 0;
     const end = notes.reduce((latest, note) => Math.max(latest, note.time + note.duration), 0);
-    return (this._charts[diffKey] = { lanes, notes, start, end });
+    return (this._charts[difficulty] = { lanes, notes, start, end });
   }
 }

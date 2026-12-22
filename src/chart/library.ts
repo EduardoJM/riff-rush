@@ -64,24 +64,24 @@ export interface BrokenLibrarySong {
 export type LibraryEntry = LibrarySong | BrokenLibrarySong;
 
 /** A entrada está correta no songs.json (tem vídeo e chart)? */
-export function isPlayable(e: LibraryEntry): e is LibrarySong {
-  return !e.error;
+export function isPlayable(entry: LibraryEntry): entry is LibrarySong {
+  return !entry.error;
 }
 
 const BASE = import.meta.env?.BASE_URL ?? '/';
 
 async function fetchFile(path: string): Promise<Response> {
-  const res = await fetch(BASE + path.replace(/^\/+/, ''), { cache: 'no-cache' });
+  const response = await fetch(BASE + path.replace(/^\/+/, ''), { cache: 'no-cache' });
   // o servidor de desenvolvimento devolve o index.html para arquivos que não existem
-  const html = (res.headers.get('content-type') || '').includes('text/html');
-  if (!res.ok || html) {
+  const html = (response.headers.get('content-type') || '').includes('text/html');
+  if (!response.ok || html) {
     throw new UserError(() => messages().errors.fileNotFound(path));
   }
-  return res;
+  return response;
 }
 
-export const CHART_FILE_RE = /\.(chart|midi?)$/i;
-const isMidPath = (p: string): boolean => /\.midi?$/i.test(p);
+export const CHART_FILE_PATTERN = /\.(chart|midi?)$/i;
+const isMidPath = (path: string): boolean => /\.midi?$/i.test(path);
 
 /** Interpreta o conteúdo de um chart, .chart ou .mid, pela extensão do arquivo. */
 export function parseChartFile(buffer: ArrayBuffer, path: string): ParsedChart {
@@ -93,46 +93,46 @@ export function validateEntry(entry: unknown): keyof Messages['songsJson'] | nul
   if (!entry || typeof entry !== 'object') {
     return 'invalidEntry';
   }
-  const e = entry as Record<string, unknown>;
-  if (typeof e.nome !== 'string' || !e.nome.trim()) {
+  const fields = entry as Record<string, unknown>;
+  if (typeof fields.nome !== 'string' || !fields.nome.trim()) {
     return 'nome';
   }
-  if (typeof e.banda !== 'string' || !e.banda.trim()) {
+  if (typeof fields.banda !== 'string' || !fields.banda.trim()) {
     return 'banda';
   }
-  if (typeof e.chart !== 'string' || !CHART_FILE_RE.test(e.chart)) {
+  if (typeof fields.chart !== 'string' || !CHART_FILE_PATTERN.test(fields.chart)) {
     return 'chart';
   }
-  if (typeof e.youtube !== 'string' || !parseYouTubeId(e.youtube)) {
+  if (typeof fields.youtube !== 'string' || !parseYouTubeId(fields.youtube)) {
     return 'youtube';
   }
-  if (e.pularInicio != null && !Number.isFinite(Number(e.pularInicio))) {
+  if (fields.pularInicio != null && !Number.isFinite(Number(fields.pularInicio))) {
     return 'pularInicio';
   }
-  if (e.ini != null && typeof e.ini !== 'string') {
+  if (fields.ini != null && typeof fields.ini !== 'string') {
     return 'ini';
   }
-  if (e.cover != null && typeof e.cover !== 'string') {
+  if (fields.cover != null && typeof fields.cover !== 'string') {
     return 'cover';
   }
-  if (e.charter != null && typeof e.charter !== 'string') {
+  if (fields.charter != null && typeof fields.charter !== 'string') {
     return 'charter';
   }
   return null;
 }
 
-function normalize(e: SongJsonEntry): LibrarySong {
+function normalize(entry: SongJsonEntry): LibrarySong {
   return {
-    id: 'lib:' + e.chart,
-    name: e.nome.trim(),
-    artist: e.banda.trim(),
-    year: e.ano ?? '',
-    videoId: parseYouTubeId(e.youtube) ?? '', // já validado: nunca vazio
-    skip: Number(e.pularInicio) || 0,
-    chart: e.chart,
-    ini: e.ini || null,
-    charter: e.charter?.trim() ?? '',
-    coverUrl: e.cover ? BASE + e.cover.replace(/^\/+/, '') : null,
+    id: 'lib:' + entry.chart,
+    name: entry.nome.trim(),
+    artist: entry.banda.trim(),
+    year: entry.ano ?? '',
+    videoId: parseYouTubeId(entry.youtube) ?? '', // já validado: nunca vazio
+    skip: Number(entry.pularInicio) || 0,
+    chart: entry.chart,
+    ini: entry.ini || null,
+    charter: entry.charter?.trim() ?? '',
+    coverUrl: entry.cover ? BASE + entry.cover.replace(/^\/+/, '') : null,
   };
 }
 
@@ -158,11 +158,11 @@ export async function fetchLibrary(): Promise<LibraryEntry[]> {
     if (!error) {
       return normalize(entry as SongJsonEntry);
     }
-    const e = entry as { nome?: unknown; banda?: unknown } | null;
+    const fields = entry as { nome?: unknown; banda?: unknown } | null;
     return {
       id: `invalida:${i}`,
-      name: (typeof e?.nome === 'string' && e.nome.trim()) || `songs.json #${i + 1}`,
-      artist: typeof e?.banda === 'string' ? e.banda : '',
+      name: (typeof fields?.nome === 'string' && fields.nome.trim()) || `songs.json #${i + 1}`,
+      artist: typeof fields?.banda === 'string' ? fields.banda : '',
       error: new UserError(() => `songs.json: ${messages().songsJson[error]}`),
     };
   });

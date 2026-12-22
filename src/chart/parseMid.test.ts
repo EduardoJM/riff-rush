@@ -96,7 +96,7 @@ describe('parseMid', () => {
   it('lê resolução, andamentos e fórmulas de compasso', () => {
     expect(chart.resolution).toBe(480);
     expect(chart.tempos).toEqual([{ tick: 0, bpm: 120 }, { tick: 1920, bpm: 60 }]);
-    expect(chart.timeSigs).toEqual([{ tick: 0, num: 3, den: 4 }]);
+    expect(chart.timeSignatures).toEqual([{ tick: 0, numerator: 3, denominator: 4 }]);
   });
 
   it('lê as seções da trilha EVENTS', () => {
@@ -105,10 +105,10 @@ describe('parseMid', () => {
 
   it('converte as notas do Expert, com nota aberta e sustain', () => {
     expect(chart.tracks.Single?.Expert?.notes).toEqual([
-      { tick: 0, fret: 0, len: 0 },
-      { tick: 480, fret: 2, len: 480 },
-      { tick: 960, fret: 'open', len: 0 },
-      { tick: 1440, fret: 4, len: 0 },
+      { tick: 0, fret: 0, length: 0 },
+      { tick: 480, fret: 2, length: 480 },
+      { tick: 960, fret: 'open', length: 0 },
+      { tick: 1440, fret: 4, length: 0 },
     ]);
   });
 
@@ -116,7 +116,7 @@ describe('parseMid', () => {
     const expert = chart.tracks.Single?.Expert;
     expect(expert?.flags.get(480)).toEqual({ forced: true });
     expect(expert?.flags.get(1440)).toEqual({ tap: true });
-    expect(expert?.phrases).toEqual([{ tick: 1440, len: 480 }]);
+    expect(expert?.phrases).toEqual([{ tick: 1440, length: 480 }]);
   });
 
   it('transforma em aberta a nota verde dentro do trecho de SysEx', () => {
@@ -125,7 +125,7 @@ describe('parseMid', () => {
 
   it('separa os instrumentos pelo nome da trilha', () => {
     expect(Object.keys(chart.tracks).sort()).toEqual(['DoubleBass', 'Single']);
-    expect(chart.tracks.DoubleBass?.Expert?.notes).toEqual([{ tick: 0, fret: 1, len: 0 }]);
+    expect(chart.tracks.DoubleBass?.Expert?.notes).toEqual([{ tick: 0, fret: 1, length: 0 }]);
   });
 
   it('recusa um arquivo que não é MIDI', () => {
