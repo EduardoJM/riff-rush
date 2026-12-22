@@ -206,7 +206,7 @@ faltar algum no `en.ts`.
 
 ```
 src/
-  main.ts            UI, telas, loop principal
+  main.ts            liga as partes: telas, páginas do menu, músicas, partida, loop principal
   game.ts            regras: julgamento, combo, notas longas, energia
   demo.ts            pista tocando sozinha na tela inicial
   clock.ts           relógio da partida guiado pelo vídeo (carregar, contagem, buffering, pausa)
@@ -215,12 +215,31 @@ src/
   concert.ts         cenário de show: refletores, palco, caixas de som, plateia
   input.ts           teclado e botões de toque
   gamepad.ts         controles de videogame (Gamepad API)
+  settings.ts        configurações do jogador e recordes (localStorage)
+  dom.ts             acesso aos elementos do index.html
+  toast.ts           aviso rápido no pé da tela
+  hud/
+    hud.ts           HUD da partida: pontos, combo, multiplicador, energia, contagem
+    shake.ts         balanço da tela nos aplausos e na comemoração
+  track/
+    shake.ts         tremor da pista
+    menuBeats.ts     linhas de batida fora da partida
+  menu/
+    phone.ts         celular entrando e saindo da tela
+    covers.ts        capas das músicas
+    navigation.ts    navegar pelo menu com teclado e controle
+    controlsSettings.ts  trocar teclas das pistas e botões do controle
+  results/
+    resultsPage.ts   página de resultados
+    audience.ts      comentários da plateia
+    celebration.ts   aplausos, tremor e raios do fim da música
   i18n/
     index.ts         idioma em uso, detecção pelo navegador, msg(), erros traduzíveis
     pt.ts, en.ts     textos de cada idioma
   config.ts          dificuldades, cores, teclas, pontuação
   utils/
     colors.ts        tipo Rgb, hexToRgb, rgba e mixRgb
+    html.ts          escapar texto para HTML
     math/
       point.ts       tipo Point ({ x, y })
       rect.ts        tipo Rect (retângulo em coordenadas da tela)
