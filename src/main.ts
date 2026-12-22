@@ -995,7 +995,7 @@ function renderKeys(): void {
   $('keys').innerHTML = settings.keys
     .map((k, i) =>
       `<button class="keybind${capturing === i ? ' capturing' : ''}" data-lane="${i}" style="--c:${LANE_COLORS[i]}"
-        title="${esc(msg().controls.changeKey(i + 1))}">${capturing === i ? '…' : k.label}</button>`)
+        title="${esc(msg().controls.changeKey(i + 1))}">${capturing === i ? '…' : esc(k.label)}</button>`)
     .join('');
   $('homeKeys').innerHTML = settings.keys
     .map((k, i) => `<span style="--c:${LANE_COLORS[i]}">${esc(k.label)}</span>`)
