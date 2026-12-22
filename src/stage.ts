@@ -28,120 +28,120 @@ export interface StageView {
 interface Particle {
   x: number;
   y: number;
-  vx: number;
-  vy: number;
+  velocityX: number;
+  velocityY: number;
   life: number;
-  max: number;
+  maxLife: number;
   rgb: Rgb;
   size: number;
 }
 
 interface BoltPath {
-  pts: Point[];
+  points: Point[];
   /** espessura relativa */
-  w: number;
+  width: number;
 }
 
 interface Bolt {
   /** início (céu) e fim (pista) do raio, em px */
-  sx: number;
-  sy: number;
-  ex: number;
-  ey: number;
+  startX: number;
+  startY: number;
+  endX: number;
+  endY: number;
   life: number;
-  max: number;
+  maxLife: number;
   /** tempo até redesenhar o caminho */
-  regen: number;
+  regenerateIn: number;
   paths: BoltPath[] | null;
 }
 
 interface Star {
   x: number;
   y: number;
-  r: number;
+  size: number;
   /** fase do brilho */
-  tw: number;
+  twinklePhase: number;
 }
 
 /** Ponto projetado na tela, com a escala da perspectiva. */
 interface Projected {
   x: number;
   y: number;
-  s: number;
+  scale: number;
 }
 
-const LANE_W = 1.15;   // largura de uma pista em unidades do mundo
-const HW_LEN = 72;     // comprimento da pista
-const HW_NEAR = 2.5;   // quanto a pista passa da linha de acerto em direção ao jogador (mínimo)
+const LANE_WIDTH = 1.15;   // largura de uma pista em unidades do mundo
+const HIGHWAY_LENGTH = 72;     // comprimento da pista
+const HIGHWAY_NEAR = 2.5;   // quanto a pista passa da linha de acerto em direção ao jogador (mínimo)
 const DESPAWN = 3.5;   // profundidade (negativa) em que notas somem
-const CAM = 8;         // distância da "câmera" à linha de acerto
+const CAMERA_DISTANCE = 8;         // distância da "câmera" à linha de acerto
 const FOG_NEAR = 28;
 const FOG_FAR = 66;
-const SHOWCASE_MIN_W = 1100; // a partir dessa largura (px) a pista fica ao lado do texto da tela inicial (igual ao CSS)
-const SHOWCASE_CX = 0.76;    // centro da pista na tela inicial (fração da largura)
-const SHOWCASE_W = 0.48;     // largura da pista na tela inicial (fração da largura)
-const BG = '#07020f';
+const SHOWCASE_MIN_WIDTH = 1100; // a partir dessa largura (px) a pista fica ao lado do texto da tela inicial (igual ao CSS)
+const SHOWCASE_CENTER_X = 0.76;    // centro da pista na tela inicial (fração da largura)
+const SHOWCASE_WIDTH = 0.48;     // largura da pista na tela inicial (fração da largura)
+const BACKGROUND = '#07020f';
 const ENERGY = '#52f3ff';
 const OPEN_NOTE = '#b77dff'; // nota aberta: barra que atravessa todas as pistas
-const MULT_CSS: readonly string[] = ['#b9a8ff', '#b9a8ff', '#ffa31a', '#3dff7a', '#d04dff'];
+const MULTIPLIER_COLORS: readonly string[] = ['#b9a8ff', '#b9a8ff', '#ffa31a', '#3dff7a', '#d04dff'];
 
-const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
+const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
 
 const LANE_RGB = LANE_COLORS.map(hexToRgb);
 const ENERGY_RGB = hexToRgb(ENERGY);
 const OPEN_NOTE_RGB = hexToRgb(OPEN_NOTE);
-const MULT_RGB = MULT_CSS.map(hexToRgb);
+const MULTIPLIER_RGB = MULTIPLIER_COLORS.map(hexToRgb);
 
-/** Caminho em zigue-zague de (x0,y0) a (x1,y1), preso nas duas pontas. */
-function zigzag(x0: number, y0: number, x1: number, y1: number, rough: number): Point[] {
-  const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1;
-  const nx = -dy / len, ny = dx / len;
-  const n = Math.max(5, Math.round(len / 22));
-  const pts: Point[] = [{ x: x0, y: y0 }];
-  let off = 0;
-  for (let i = 1; i < n; i++) {
-    const k = i / n;
-    off = off * 0.6 + (Math.random() - 0.5) * rough * len * 0.12;
-    const o = off * Math.sqrt(Math.sin(Math.PI * k));
-    pts.push({ x: x0 + dx * k + nx * o, y: y0 + dy * k + ny * o });
+/** Caminho em zigue-zague de (startX,startY) a (endX,endY), preso nas duas pontas. */
+function zigzag(startX: number, startY: number, endX: number, endY: number, rough: number): Point[] {
+  const deltaX = endX - startX, deltaY = endY - startY, length = Math.hypot(deltaX, deltaY) || 1;
+  const normalX = -deltaY / length, normalY = deltaX / length;
+  const segments = Math.max(5, Math.round(length / 22));
+  const points: Point[] = [{ x: startX, y: startY }];
+  let offset = 0;
+  for (let i = 1; i < segments; i++) {
+    const progress = i / segments;
+    offset = offset * 0.6 + (Math.random() - 0.5) * rough * length * 0.12;
+    const displacement = offset * Math.sqrt(Math.sin(Math.PI * progress));
+    points.push({ x: startX + deltaX * progress + normalX * displacement, y: startY + deltaY * progress + normalY * displacement });
   }
-  pts.push({ x: x1, y: y1 });
-  return pts;
+  points.push({ x: endX, y: endY });
+  return points;
 }
 
 /** Um raio: tronco principal + algumas ramificações mais finas. */
-function boltPaths(x0: number, y0: number, x1: number, y1: number): BoltPath[] {
-  const main = zigzag(x0, y0, x1, y1, 1);
-  const paths: BoltPath[] = [{ pts: main, w: 1 }];
-  const len = Math.hypot(x1 - x0, y1 - y0);
+function boltPaths(startX: number, startY: number, endX: number, endY: number): BoltPath[] {
+  const main = zigzag(startX, startY, endX, endY, 1);
+  const paths: BoltPath[] = [{ points: main, width: 1 }];
+  const length = Math.hypot(endX - startX, endY - startY);
   const branches = 2 + (Math.random() * 3 | 0);
-  for (let b = 0; b < branches; b++) {
+  for (let branch = 0; branch < branches; branch++) {
     const i = 1 + ((0.15 + Math.random() * 0.55) * (main.length - 2) | 0);
-    const { x: bx, y: by } = main[i];
-    const { x: px, y: py } = main[i - 1];
-    const ang = Math.atan2(by - py, bx - px) + (Math.random() < 0.5 ? -1 : 1) * (0.4 + Math.random() * 0.6);
-    const bl = len * (0.12 + Math.random() * 0.22);
-    paths.push({ pts: zigzag(bx, by, bx + Math.cos(ang) * bl, by + Math.sin(ang) * bl, 1.3), w: 0.45 });
+    const { x: branchX, y: branchY } = main[i];
+    const { x: previousX, y: previousY } = main[i - 1];
+    const angle = Math.atan2(branchY - previousY, branchX - previousX) + (Math.random() < 0.5 ? -1 : 1) * (0.4 + Math.random() * 0.6);
+    const branchLength = length * (0.12 + Math.random() * 0.22);
+    paths.push({ points: zigzag(branchX, branchY, branchX + Math.cos(angle) * branchLength, branchY + Math.sin(angle) * branchLength, 1.3), width: 0.45 });
   }
   return paths;
 }
 
-function lowerBound(arr: readonly { time: number }[], t: number): number {
-  let lo = 0, hi = arr.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (arr[mid].time < t) {
-      lo = mid + 1;
+function lowerBound(items: readonly { time: number }[], time: number): number {
+  let low = 0, high = items.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (items[middle].time < time) {
+      low = middle + 1;
     } else {
-      hi = mid;
+      high = middle;
     }
   }
-  return lo;
+  return low;
 }
 
 export class Stage {
   readonly canvas: HTMLCanvasElement;
-  readonly ctx: CanvasRenderingContext2D;
+  readonly context: CanvasRenderingContext2D;
   /** tempo de animação acumulado (s) */
   time: number;
   readonly trackShake = new TrackShake();
@@ -167,45 +167,45 @@ export class Stage {
   onLayout?: () => void;
 
   // layout, calculado em resize()
-  dpr = 1;
-  W = 0;
-  H = 0;
+  pixelRatio = 1;
+  width = 0;
+  height = 0;
   /** centro horizontal da tela */
-  cx = 0;
+  centerX = 0;
   /** linha de acerto (y) */
-  sy = 0;
+  hitLineY = 0;
   /** horizonte (y) */
-  hy = 0;
+  horizonY = 0;
   /** pixels por unidade do mundo na linha de acerto */
-  P = 0;
+  unitPixels = 0;
   /**
    * Quanto a pista passa da linha de acerto em direção ao jogador: no mínimo
-   * HW_NEAR, ou o necessário para ela sair pela parte de baixo da tela.
+   * HIGHWAY_NEAR, ou o necessário para ela sair pela parte de baixo da tela.
    */
-  near = HW_NEAR;
+  near = HIGHWAY_NEAR;
   /** profundidade (negativa) em que as notas somem: depois da ponta da pista */
   despawn = DESPAWN;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
+    const context = canvas.getContext('2d');
+    if (!context) {
       throw new Error('Canvas 2D não disponível');
     }
-    this.ctx = ctx;
+    this.context = context;
     this.time = 0;
     this.lanes = 5;
     this.pressed = [];
     this.flash = [];
     this.particles = [];
     this.sparkTimers = [0, 0, 0, 0, 0];
-    this.railRgb = [...MULT_RGB[1]];
+    this.railRgb = [...MULTIPLIER_RGB[1]];
     this.energyMix = 0;
     this.bolts = [];
     this.boltFlash = 0;
     this.videoMode = false;
     this.stars = Array.from({ length: 240 }, () => ({
-      x: Math.random(), y: Math.random(), r: 0.4 + Math.random() * 1.2, tw: Math.random() * 6,
+      x: Math.random(), y: Math.random(), size: 0.4 + Math.random() * 1.2, twinklePhase: Math.random() * 6,
     }));
     window.addEventListener('resize', () => this.resize());
     this.resize();
@@ -213,80 +213,79 @@ export class Stage {
   }
 
   resize(): void {
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.W = window.innerWidth;
-    this.H = window.innerHeight;
-    this.canvas.width = Math.round(this.W * this.dpr);
-    this.canvas.height = Math.round(this.H * this.dpr);
-    const { cx, P } = this._target();
-    this.cx = cx;
-    this.sy = this.H * 0.8;   // linha de acerto
-    this.hy = this.H * 0.3;   // horizonte
-    this.P = P;
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    this.width = window.innerWidth;
+    this.height = window.innerHeight;
+    this.canvas.width = Math.round(this.width * this.pixelRatio);
+    this.canvas.height = Math.round(this.height * this.pixelRatio);
+    const { centerX, unitPixels } = this._target();
+    this.centerX = centerX;
+    this.hitLineY = this.height * 0.8;   // linha de acerto
+    this.horizonY = this.height * 0.3;   // horizonte
+    this.unitPixels = unitPixels;
     // em telas em pé o horizonte sobe para dar mais pista visível
-    if (this.W < this.H) {
-      this.hy = this.H * 0.22;
+    if (this.width < this.height) {
+      this.horizonY = this.height * 0.22;
     }
     // com vídeo, o horizonte desce para abrir espaço no céu
     if (this.videoMode) {
-      this.hy = this.H * (this.W < this.H ? 0.36 : 0.42);
+      this.horizonY = this.height * (this.width < this.height ? 0.36 : 0.42);
     }
     // a ponta da pista tem que passar da borda de baixo, com folga para o
-    // tremor da tela (que desloca tudo em até ~0,13 P na vertical)
-    const bottom = this.H + this.P * 0.15 + 4;
-    const scale = (bottom - this.hy) / (this.sy - this.hy); // escala da perspectiva necessária
-    this.near = Math.max(HW_NEAR, CAM * (1 - 1 / scale));
+    // tremor da tela (que desloca tudo em até ~0,13 unitPixels na vertical)
+    const bottom = this.height + this.unitPixels * 0.15 + 4;
+    const scale = (bottom - this.horizonY) / (this.hitLineY - this.horizonY); // escala da perspectiva necessária
+    this.near = Math.max(HIGHWAY_NEAR, CAMERA_DISTANCE * (1 - 1 / scale));
     this.despawn = Math.max(DESPAWN, this.near + 1);
     this.onLayout?.();
   }
 
-  /** Centro e escala (P) que a pista deve ter na tela atual. */
-  private _target(): { cx: number; P: number } {
-    const aside = this.showcase && this.W >= SHOWCASE_MIN_W;
+  /** Centro e escala (unitPixels) que a pista deve ter na tela atual. */
+  private _target(): { centerX: number; unitPixels: number } {
+    const aside = this.showcase && this.width >= SHOWCASE_MIN_WIDTH;
     // pixels por unidade na linha de acerto: a pista de 5 pistas cabe na tela
-    const fit = Math.min(this.W * (aside ? SHOWCASE_W : 0.94), this.H * 1.1) / (5 * LANE_W + 0.3);
-    return { cx: this.W * (aside ? SHOWCASE_CX : 0.5), P: Math.min(fit, 140) };
+    const fit = Math.min(this.width * (aside ? SHOWCASE_WIDTH : 0.94), this.height * 1.1) / (5 * LANE_WIDTH + 0.3);
+    return { centerX: this.width * (aside ? SHOWCASE_CENTER_X : 0.5), unitPixels: Math.min(fit, 140) };
   }
 
   /** Liga/desliga o modo da tela inicial; a pista desliza até o novo lugar. */
-  setShowcase(on: boolean): void {
-    this.showcase = on;
+  setShowcase(enabled: boolean): void {
+    this.showcase = enabled;
   }
 
-  setVideoMode(on: boolean): void {
-    if (this.videoMode === on) {
+  setVideoMode(enabled: boolean): void {
+    if (this.videoMode === enabled) {
       return;
     }
-    this.videoMode = on;
+    this.videoMode = enabled;
     this.resize();
   }
 
   /** Área do vídeo: acima do horizonte, centralizada, 16:9, sem cobrir o HUD. */
   videoRect(): Rect {
-    const narrow = this.W < 700;
+    const narrow = this.width < 700;
     const top = narrow ? 118 : 62;
-    const bottom = this.hy - 10;
-    let h = Math.max(60, bottom - top);
-    let w = h * 16 / 9;
-    const maxW = narrow ? this.W - 24 : this.W - 360;
-    if (w > maxW) {
-      w = maxW; h = w * 9 / 16;
+    const bottom = this.horizonY - 10;
+    let videoHeight = Math.max(60, bottom - top);
+    let videoWidth = videoHeight * 16 / 9;
+    const maxWidth = narrow ? this.width - 24 : this.width - 360;
+    if (videoWidth > maxWidth) {
+      videoWidth = maxWidth; videoHeight = videoWidth * 9 / 16;
     }
-    return { x: this.cx - w / 2, y: bottom - h, width: w, height: h };
+    return { x: this.centerX - videoWidth / 2, y: bottom - videoHeight, width: videoWidth, height: videoHeight };
   }
 
   private _drawVideoGlow(): void {
-    const g = this.ctx;
-    const r = this.videoRect();
-    const e = this.energyMix;
-    const col = e > 0.5 ? ENERGY_RGB : LANE_RGB[1];
-    g.save();
-    g.globalCompositeOperation = 'lighter';
-    for (const [pad, a] of [[26, 0.06], [14, 0.1], [6, 0.18]]) {
-      g.fillStyle = rgba(col, a);
-      g.fillRect(r.x - pad, r.y - pad, r.width + pad * 2, r.height + pad * 2);
+    const context = this.context;
+    const rect = this.videoRect();
+    const color = this.energyMix > 0.5 ? ENERGY_RGB : LANE_RGB[1];
+    context.save();
+    context.globalCompositeOperation = 'lighter';
+    for (const [padding, alpha] of [[26, 0.06], [14, 0.1], [6, 0.18]]) {
+      context.fillStyle = rgba(color, alpha);
+      context.fillRect(rect.x - padding, rect.y - padding, rect.width + padding * 2, rect.height + padding * 2);
     }
-    g.restore();
+    context.restore();
   }
 
   build(lanes: number): void {
@@ -301,50 +300,50 @@ export class Stage {
   resetNotes(): void {}
 
   laneX(i: number): number {
-    return (i - (this.lanes - 1) / 2) * LANE_W;
+    return (i - (this.lanes - 1) / 2) * LANE_WIDTH;
   }
 
-  /** mundo (x lateral, d profundidade à frente da linha, h altura) -> tela */
-  proj(x: number, d: number, h = 0): Projected {
-    const s = CAM / (CAM + d);
-    return { x: this.cx + x * this.P * s, y: this.hy + (this.sy - this.hy) * s - h * this.P * s, s };
+  /** mundo (x lateral, depth profundidade à frente da linha, height altura) -> tela */
+  project(x: number, depth: number, height = 0): Projected {
+    const scale = CAMERA_DISTANCE / (CAMERA_DISTANCE + depth);
+    return { x: this.centerX + x * this.unitPixels * scale, y: this.horizonY + (this.hitLineY - this.horizonY) * scale - height * this.unitPixels * scale, scale };
   }
 
-  fog(d: number): number {
-    return clamp01((FOG_FAR - d) / (FOG_FAR - FOG_NEAR));
+  fog(depth: number): number {
+    return clamp01((FOG_FAR - depth) / (FOG_FAR - FOG_NEAR));
   }
 
-  /** trapézio no chão entre x0..x1 e profundidades d0 (perto) .. d1 (longe) */
-  quad(x0: number, x1: number, d0: number, d1: number, h = 0): void {
-    const a = this.proj(x0, d0, h), b = this.proj(x1, d0, h);
-    const c = this.proj(x1, d1, h), e = this.proj(x0, d1, h);
-    const g = this.ctx;
-    g.beginPath();
-    g.moveTo(a.x, a.y);
-    g.lineTo(b.x, b.y);
-    g.lineTo(c.x, c.y);
-    g.lineTo(e.x, e.y);
-    g.closePath();
+  /** trapézio no chão entre left..right e profundidades nearDepth (perto) .. farDepth (longe) */
+  quad(left: number, right: number, nearDepth: number, farDepth: number, height = 0): void {
+    const nearLeft = this.project(left, nearDepth, height), nearRight = this.project(right, nearDepth, height);
+    const farRight = this.project(right, farDepth, height), farLeft = this.project(left, farDepth, height);
+    const context = this.context;
+    context.beginPath();
+    context.moveTo(nearLeft.x, nearLeft.y);
+    context.lineTo(nearRight.x, nearRight.y);
+    context.lineTo(farRight.x, farRight.y);
+    context.lineTo(farLeft.x, farLeft.y);
+    context.closePath();
   }
 
-  setPressed(lane: number, on: boolean): void {
+  setPressed(lane: number, pressed: boolean): void {
     if (lane < this.pressed.length) {
-      this.pressed[lane] = on;
+      this.pressed[lane] = pressed;
     }
   }
 
   // ---------------------------------------------------------------- efeitos
 
   private _burst(lane: number, rgb: Rgb, count: number, speed: number, life: number, size: number): void {
-    const p = this.proj(this.laneX(lane), 0, 0.2);
+    const origin = this.project(this.laneX(lane), 0, 0.2);
     for (let i = 0; i < count; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const s = (0.4 + Math.random()) * speed * this.P;
+      const angle = Math.random() * Math.PI * 2;
+      const velocity = (0.4 + Math.random()) * speed * this.unitPixels;
       this.particles.push({
-        x: p.x, y: p.y,
-        vx: Math.cos(a) * s * 0.7,
-        vy: -(1.5 + Math.random() * 2.5) * speed * this.P,
-        life, max: life, rgb, size: size * this.P * (0.6 + Math.random() * 0.6),
+        x: origin.x, y: origin.y,
+        velocityX: Math.cos(angle) * velocity * 0.7,
+        velocityY: -(1.5 + Math.random() * 2.5) * speed * this.unitPixels,
+        life, maxLife: life, rgb, size: size * this.unitPixels * (0.6 + Math.random() * 0.6),
       });
     }
   }
@@ -357,8 +356,8 @@ export class Stage {
     this._burst(lane, energy ? ENERGY_RGB : LANE_RGB[lane], perfect ? 26 : 16, perfect ? 1.4 : 1, 0.55, 0.06);
   }
 
-  sustainSpark(lane: number, dt: number): void {
-    this.sparkTimers[lane] -= dt;
+  sustainSpark(lane: number, deltaSeconds: number): void {
+    this.sparkTimers[lane] -= deltaSeconds;
     if (this.sparkTimers[lane] > 0) {
       return;
     }
@@ -395,17 +394,17 @@ export class Stage {
 
   /** Raios caindo do céu nos trilhos da pista (energia ganha). */
   lightning(): void {
-    const half = (this.lanes * LANE_W + 0.3) / 2;
-    const targets = [this.proj(-half, 0), this.proj(half, 0)];
+    const half = (this.lanes * LANE_WIDTH + 0.3) / 2;
+    const targets = [this.project(-half, 0), this.project(half, 0)];
     if (Math.random() < 0.5) {
-      targets.push(this.proj((Math.random() - 0.5) * half, 0));
+      targets.push(this.project((Math.random() - 0.5) * half, 0));
     }
-    for (const p of targets) {
-      const sx = p.x + (Math.random() - 0.5) * this.W * 0.35;
-      const sy = -20 - Math.random() * 40;
+    for (const target of targets) {
+      const startX = target.x + (Math.random() - 0.5) * this.width * 0.35;
+      const startY = -20 - Math.random() * 40;
       const life = 0.32 + Math.random() * 0.12;
-      this.bolts.push({ sx, sy, ex: p.x, ey: p.y, life, max: life, regen: 0, paths: null });
-      this._sparksAt(p.x, p.y, ENERGY_RGB, 22, 1.5, 0.6, 0.06);
+      this.bolts.push({ startX, startY, endX: target.x, endY: target.y, life, maxLife: life, regenerateIn: 0, paths: null });
+      this._sparksAt(target.x, target.y, ENERGY_RGB, 22, 1.5, 0.6, 0.06);
     }
     this.boltFlash = 1;
     this.railRgb = [255, 255, 255];
@@ -414,63 +413,63 @@ export class Stage {
 
   private _sparksAt(x: number, y: number, rgb: Rgb, count: number, speed: number, life: number, size: number): void {
     for (let i = 0; i < count; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const s = (0.4 + Math.random()) * speed * this.P;
+      const angle = Math.random() * Math.PI * 2;
+      const velocity = (0.4 + Math.random()) * speed * this.unitPixels;
       this.particles.push({
         x, y,
-        vx: Math.cos(a) * s,
-        vy: -(1 + Math.random() * 2.5) * speed * this.P,
-        life, max: life, rgb, size: size * this.P * (0.6 + Math.random() * 0.6),
+        velocityX: Math.cos(angle) * velocity,
+        velocityY: -(1 + Math.random() * 2.5) * speed * this.unitPixels,
+        life, maxLife: life, rgb, size: size * this.unitPixels * (0.6 + Math.random() * 0.6),
       });
     }
   }
 
-  private _drawLightning(dt: number): void {
-    const g = this.ctx;
+  private _drawLightning(deltaSeconds: number): void {
+    const context = this.context;
     if (this.boltFlash > 0) {
-      g.fillStyle = rgba(ENERGY_RGB, 0.16 * this.boltFlash * this.boltFlash);
-      g.fillRect(-20, -20, this.W + 40, this.H + 40);
-      this.boltFlash = Math.max(0, this.boltFlash - dt * 5);
+      context.fillStyle = rgba(ENERGY_RGB, 0.16 * this.boltFlash * this.boltFlash);
+      context.fillRect(-20, -20, this.width + 40, this.height + 40);
+      this.boltFlash = Math.max(0, this.boltFlash - deltaSeconds * 5);
     }
     if (!this.bolts.length) {
       return;
     }
-    g.save();
-    g.globalCompositeOperation = 'lighter';
-    g.lineCap = 'round';
-    g.lineJoin = 'round';
-    let w = 0;
-    for (const b of this.bolts) {
-      b.life -= dt;
-      if (b.life <= 0) {
+    context.save();
+    context.globalCompositeOperation = 'lighter';
+    context.lineCap = 'round';
+    context.lineJoin = 'round';
+    let kept = 0;
+    for (const bolt of this.bolts) {
+      bolt.life -= deltaSeconds;
+      if (bolt.life <= 0) {
         continue;
       }
       // redesenha o caminho de tempos em tempos: o raio "tremula"
-      b.regen -= dt;
-      if (b.regen <= 0 || !b.paths) {
-        b.paths = boltPaths(b.sx, b.sy, b.ex, b.ey);
-        b.regen = 0.05 + Math.random() * 0.04;
+      bolt.regenerateIn -= deltaSeconds;
+      if (bolt.regenerateIn <= 0 || !bolt.paths) {
+        bolt.paths = boltPaths(bolt.startX, bolt.startY, bolt.endX, bolt.endY);
+        bolt.regenerateIn = 0.05 + Math.random() * 0.04;
       }
-      const k = b.life / b.max;
-      const a = k * (0.55 + 0.45 * Math.random());
-      const base = Math.max(1.5, this.P * 0.035);
-      for (const { pts, w: pw } of b.paths) {
-        g.beginPath();
-        g.moveTo(pts[0].x, pts[0].y);
-        for (let i = 1; i < pts.length; i++) {
-          g.lineTo(pts[i].x, pts[i].y);
+      const remaining = bolt.life / bolt.maxLife;
+      const alpha = remaining * (0.55 + 0.45 * Math.random());
+      const base = Math.max(1.5, this.unitPixels * 0.035);
+      for (const { points, width: pathWidth } of bolt.paths) {
+        context.beginPath();
+        context.moveTo(points[0].x, points[0].y);
+        for (let i = 1; i < points.length; i++) {
+          context.lineTo(points[i].x, points[i].y);
         }
         const layers: [number, Rgb, number][] = [[6, ENERGY_RGB, 0.1], [2.6, ENERGY_RGB, 0.35], [1, [255, 255, 255], 0.95]];
-        for (const [lw, col, al] of layers) {
-          g.strokeStyle = rgba(col, a * al);
-          g.lineWidth = base * lw * pw;
-          g.stroke();
+        for (const [layerWidth, color, layerAlpha] of layers) {
+          context.strokeStyle = rgba(color, alpha * layerAlpha);
+          context.lineWidth = base * layerWidth * pathWidth;
+          context.stroke();
         }
       }
-      this.bolts[w++] = b;
+      this.bolts[kept++] = bolt;
     }
-    this.bolts.length = w;
-    g.restore();
+    this.bolts.length = kept;
+    context.restore();
   }
 
   energyBurst(): void {
@@ -483,475 +482,475 @@ export class Stage {
   // ---------------------------------------------------------------- cenário
 
   private _drawSky(): void {
-    const { ctx: g, W, H, hy } = this;
-    const sky = g.createLinearGradient(0, 0, 0, hy);
-    sky.addColorStop(0, BG);
+    const { context, width, height, horizonY } = this;
+    const sky = context.createLinearGradient(0, 0, 0, horizonY);
+    sky.addColorStop(0, BACKGROUND);
     sky.addColorStop(1, '#2a0b3e');
-    g.fillStyle = sky;
-    g.fillRect(-20, -20, W + 40, hy + 20);
-    const ground = g.createLinearGradient(0, hy, 0, H);
+    context.fillStyle = sky;
+    context.fillRect(-20, -20, width + 40, horizonY + 20);
+    const ground = context.createLinearGradient(0, horizonY, 0, height);
     ground.addColorStop(0, '#1a0626');
-    ground.addColorStop(0.25, BG);
-    g.fillStyle = ground;
-    g.fillRect(-20, hy, W + 40, H - hy + 20);
+    ground.addColorStop(0.25, BACKGROUND);
+    context.fillStyle = ground;
+    context.fillRect(-20, horizonY, width + 40, height - horizonY + 20);
 
-    for (const s of this.stars) {
-      const y = s.y * hy * 0.95;
-      g.globalAlpha = 0.35 + 0.5 * (0.5 + 0.5 * Math.sin(this.time * 2 + s.tw)) * (1 - y / hy);
-      g.fillStyle = '#fff';
-      g.fillRect(s.x * W, y, s.r, s.r);
+    for (const star of this.stars) {
+      const y = star.y * horizonY * 0.95;
+      context.globalAlpha = 0.35 + 0.5 * (0.5 + 0.5 * Math.sin(this.time * 2 + star.twinklePhase)) * (1 - y / horizonY);
+      context.fillStyle = '#fff';
+      context.fillRect(star.x * width, y, star.size, star.size);
     }
-    g.globalAlpha = 1;
+    context.globalAlpha = 1;
   }
 
   private _drawSun(): void {
-    const { ctx: g, cx, hy } = this;
-    const R = Math.min(this.H * 0.17, this.W * 0.22);
-    const cy = hy - R * 0.25;
-    const top = cy - R;
+    const { context, centerX, horizonY } = this;
+    const radius = Math.min(this.height * 0.17, this.width * 0.22);
+    const centerY = horizonY - radius * 0.25;
+    const top = centerY - radius;
 
     // brilho
-    g.save();
-    g.globalCompositeOperation = 'lighter';
-    const halo = g.createRadialGradient(cx, cy, R * 0.6, cx, cy, R * 2.2);
+    context.save();
+    context.globalCompositeOperation = 'lighter';
+    const halo = context.createRadialGradient(centerX, centerY, radius * 0.6, centerX, centerY, radius * 2.2);
     const boost = this.energyMix;
     halo.addColorStop(0, `rgba(255,${(60 + 120 * boost) | 0},${(140 + 80 * boost) | 0},0.35)`);
     halo.addColorStop(1, 'rgba(255,40,140,0)');
-    g.beginPath();
-    g.rect(0, 0, this.W, hy);
-    g.clip();
-    g.fillStyle = halo;
-    g.beginPath();
-    g.arc(cx, cy, R * 2.2, 0, Math.PI * 2);
-    g.fill();
-    g.restore();
+    context.beginPath();
+    context.rect(0, 0, this.width, horizonY);
+    context.clip();
+    context.fillStyle = halo;
+    context.beginPath();
+    context.arc(centerX, centerY, radius * 2.2, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
 
     // recorte: só acima do horizonte e com as listras na metade de baixo
-    g.save();
-    g.beginPath();
+    context.save();
+    context.beginPath();
     const step = 1;
     let bandStart: number | null = null;
-    for (let y = top; y <= hy + step; y += step) {
-      const v = 1 - (y - top) / (2 * R);
-      const ph = v * 16 - this.time * 0.35;
-      const gap = y > hy || (v < 0.55 && ph - Math.floor(ph) < (0.55 - v) * 1.3);
+    for (let y = top; y <= horizonY + step; y += step) {
+      const level = 1 - (y - top) / (2 * radius);
+      const phase = level * 16 - this.time * 0.35;
+      const gap = y > horizonY || (level < 0.55 && phase - Math.floor(phase) < (0.55 - level) * 1.3);
       if (!gap && bandStart === null) {
         bandStart = y;
       }
       if (gap && bandStart !== null) {
-        g.rect(cx - R, bandStart, 2 * R, y - bandStart);
+        context.rect(centerX - radius, bandStart, 2 * radius, y - bandStart);
         bandStart = null;
       }
     }
-    g.clip();
-    const grad = g.createLinearGradient(0, top, 0, cy + R);
-    grad.addColorStop(0.1, boost > 0.5 ? '#bff6ff' : '#ffd95a');
-    grad.addColorStop(0.9, '#ff1f8c');
-    g.fillStyle = grad;
-    g.beginPath();
-    g.arc(cx, cy, R, 0, Math.PI * 2);
-    g.fill();
-    g.restore();
+    context.clip();
+    const gradient = context.createLinearGradient(0, top, 0, centerY + radius);
+    gradient.addColorStop(0.1, boost > 0.5 ? '#bff6ff' : '#ffd95a');
+    gradient.addColorStop(0.9, '#ff1f8c');
+    context.fillStyle = gradient;
+    context.beginPath();
+    context.arc(centerX, centerY, radius, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
   }
 
-  private _drawHighway(v: StageView, dist: number, pulse: number): void {
-    const g = this.ctx;
-    const half = (this.lanes * LANE_W + 0.3) / 2;
-    const dNear = -this.near, dFar = HW_LEN - HW_NEAR;
+  private _drawHighway(view: StageView, distance: number, pulse: number): void {
+    const context = this.context;
+    const half = (this.lanes * LANE_WIDTH + 0.3) / 2;
+    const nearDepth = -this.near, farDepth = HIGHWAY_LENGTH - HIGHWAY_NEAR;
 
     // superfície
-    const a = this.proj(0, dNear), b = this.proj(0, dFar);
-    const surf = g.createLinearGradient(0, a.y, 0, b.y);
-    surf.addColorStop(0, '#160a28');
-    surf.addColorStop(1, '#0b0515');
-    this.quad(-half, half, dNear, dFar);
-    g.fillStyle = surf;
-    g.fill();
+    const nearPoint = this.project(0, nearDepth), farPoint = this.project(0, farDepth);
+    const surface = context.createLinearGradient(0, nearPoint.y, 0, farPoint.y);
+    surface.addColorStop(0, '#160a28');
+    surface.addColorStop(1, '#0b0515');
+    this.quad(-half, half, nearDepth, farDepth);
+    context.fillStyle = surface;
+    context.fill();
     if (this.energyMix > 0.01) {
-      g.fillStyle = `rgba(82,243,255,${0.12 * this.energyMix})`;
-      g.fill();
+      context.fillStyle = `rgba(82,243,255,${0.12 * this.energyMix})`;
+      context.fill();
     }
 
     // listras sutis rolando (sensação de movimento)
-    g.fillStyle = 'rgba(180,150,255,0.05)';
-    const off = ((dist % 8) + 8) % 8;
-    for (let d = dNear + off; d < dFar; d += 8) {
-      this.quad(-half, half, d, d + 0.08);
-      g.fill();
+    context.fillStyle = 'rgba(180,150,255,0.05)';
+    const offset = ((distance % 8) + 8) % 8;
+    for (let depth = nearDepth + offset; depth < farDepth; depth += 8) {
+      this.quad(-half, half, depth, depth + 0.08);
+      context.fill();
     }
 
     // divisórias
-    g.strokeStyle = '#3b2a63';
-    g.lineWidth = 1;
+    context.strokeStyle = '#3b2a63';
+    context.lineWidth = 1;
     for (let i = 1; i < this.lanes; i++) {
-      const x = this.laneX(i) - LANE_W / 2;
-      const p0 = this.proj(x, dNear), p1 = this.proj(x, dFar);
-      g.beginPath();
-      g.moveTo(p0.x, p0.y);
-      g.lineTo(p1.x, p1.y);
-      g.stroke();
+      const x = this.laneX(i) - LANE_WIDTH / 2;
+      const start = this.project(x, nearDepth), end = this.project(x, farDepth);
+      context.beginPath();
+      context.moveTo(start.x, start.y);
+      context.lineTo(end.x, end.y);
+      context.stroke();
     }
 
     // linhas das batidas
-    const beats = v.beats || [];
-    const ahead = dFar / v.speed;
-    for (let i = lowerBound(beats, v.time - this.near / v.speed); i < beats.length; i++) {
-      const bt = beats[i];
-      if (bt.time - v.time > ahead) {
+    const beats = view.beats || [];
+    const ahead = farDepth / view.speed;
+    for (let i = lowerBound(beats, view.time - this.near / view.speed); i < beats.length; i++) {
+      const beat = beats[i];
+      if (beat.time - view.time > ahead) {
         break;
       }
-      const d = (bt.time - v.time) * v.speed;
-      const p0 = this.proj(-half + 0.05, d), p1 = this.proj(half - 0.05, d);
-      g.strokeStyle = bt.strong ? `rgba(159,143,224,${this.fog(d)})` : `rgba(79,63,127,${this.fog(d)})`;
-      g.lineWidth = Math.max(1, (bt.strong ? 0.08 : 0.05) * this.P * p0.s);
-      g.beginPath();
-      g.moveTo(p0.x, p0.y);
-      g.lineTo(p1.x, p1.y);
-      g.stroke();
+      const depth = (beat.time - view.time) * view.speed;
+      const start = this.project(-half + 0.05, depth), end = this.project(half - 0.05, depth);
+      context.strokeStyle = beat.strong ? `rgba(159,143,224,${this.fog(depth)})` : `rgba(79,63,127,${this.fog(depth)})`;
+      context.lineWidth = Math.max(1, (beat.strong ? 0.08 : 0.05) * this.unitPixels * start.scale);
+      context.beginPath();
+      context.moveTo(start.x, start.y);
+      context.lineTo(end.x, end.y);
+      context.stroke();
     }
 
     // trilhos laterais (cor = multiplicador / energia)
-    const target = v.energyActive ? ENERGY_RGB : MULT_RGB[Math.min(4, v.multiplier || 1)];
-    for (let k = 0; k < 3; k++) {
-      this.railRgb[k] += (target[k] - this.railRgb[k]) * 0.1;
+    const target = view.energyActive ? ENERGY_RGB : MULTIPLIER_RGB[Math.min(4, view.multiplier || 1)];
+    for (let channel = 0; channel < 3; channel++) {
+      this.railRgb[channel] += (target[channel] - this.railRgb[channel]) * 0.1;
     }
     // brilho em camadas translúcidas (bem mais barato que shadowBlur)
-    for (const s of [-1, 1]) {
-      const x = s * half;
-      g.fillStyle = rgba(this.railRgb, 0.08 + pulse * 0.08);
-      this.quad(x - 0.32, x + 0.32, dNear, dFar);
-      g.fill();
-      g.fillStyle = rgba(this.railRgb, 0.18 + pulse * 0.1);
-      this.quad(x - 0.14, x + 0.14, dNear, dFar);
-      g.fill();
-      g.fillStyle = rgba(this.railRgb, 1, 0.85 + pulse * 0.4);
-      this.quad(x - 0.06, x + 0.06, dNear, dFar);
-      g.fill();
+    for (const side of [-1, 1]) {
+      const x = side * half;
+      context.fillStyle = rgba(this.railRgb, 0.08 + pulse * 0.08);
+      this.quad(x - 0.32, x + 0.32, nearDepth, farDepth);
+      context.fill();
+      context.fillStyle = rgba(this.railRgb, 0.18 + pulse * 0.1);
+      this.quad(x - 0.14, x + 0.14, nearDepth, farDepth);
+      context.fill();
+      context.fillStyle = rgba(this.railRgb, 1, 0.85 + pulse * 0.4);
+      this.quad(x - 0.06, x + 0.06, nearDepth, farDepth);
+      context.fill();
     }
 
     // névoa no fundo da pista
-    const fogTop = this.proj(0, FOG_FAR).y, fogBottom = this.proj(0, FOG_NEAR).y;
-    const fg = g.createLinearGradient(0, fogTop - 2, 0, fogBottom);
-    fg.addColorStop(0, 'rgba(26,6,38,1)');
-    fg.addColorStop(1, 'rgba(26,6,38,0)');
-    g.fillStyle = fg;
-    this.quad(-half - 0.2, half + 0.2, FOG_NEAR, dFar + 1);
-    g.fill();
+    const fogTop = this.project(0, FOG_FAR).y, fogBottom = this.project(0, FOG_NEAR).y;
+    const fogGradient = context.createLinearGradient(0, fogTop - 2, 0, fogBottom);
+    fogGradient.addColorStop(0, 'rgba(26,6,38,1)');
+    fogGradient.addColorStop(1, 'rgba(26,6,38,0)');
+    context.fillStyle = fogGradient;
+    this.quad(-half - 0.2, half + 0.2, FOG_NEAR, farDepth + 1);
+    context.fill();
   }
 
-  private _drawTargets(pulse: number, dt: number): void {
-    const g = this.ctx;
-    const half = (this.lanes * LANE_W + 0.3) / 2;
+  private _drawTargets(pulse: number, deltaSeconds: number): void {
+    const context = this.context;
+    const half = (this.lanes * LANE_WIDTH + 0.3) / 2;
 
     // linha de acerto
-    g.fillStyle = 'rgba(216,204,255,0.15)';
+    context.fillStyle = 'rgba(216,204,255,0.15)';
     this.quad(-half, half, -0.12, 0.12);
-    g.fill();
-    g.fillStyle = 'rgba(216,204,255,0.85)';
+    context.fill();
+    context.fillStyle = 'rgba(216,204,255,0.85)';
     this.quad(-half, half, -0.035, 0.035);
-    g.fill();
+    context.fill();
 
     for (let i = 0; i < this.lanes; i++) {
-      this.flash[i] = Math.max(0, this.flash[i] - dt * 4);
-      const f = this.flash[i];
+      this.flash[i] = Math.max(0, this.flash[i] - deltaSeconds * 4);
+      const flash = this.flash[i];
       const pressed = this.pressed[i];
-      const c = this.proj(this.laneX(i), 0, pressed ? -0.03 : 0.03);
-      const rx = 0.43 * this.P * (1 + pulse * 0.06);
-      const ry = rx * 0.5;
+      const center = this.project(this.laneX(i), 0, pressed ? -0.03 : 0.03);
+      const radiusX = 0.43 * this.unitPixels * (1 + pulse * 0.06);
+      const radiusY = radiusX * 0.5;
       const rgb = LANE_RGB[i];
 
       // brilho ao acertar / pressionar
-      if (f > 0 || pressed) {
-        g.save();
-        g.globalCompositeOperation = 'lighter';
-        const r = 0.9 * this.P;
-        const glow = g.createRadialGradient(c.x, c.y, 0, c.x, c.y, r);
-        glow.addColorStop(0, rgba(rgb, f * 0.9 + (pressed ? 0.25 : 0)));
+      if (flash > 0 || pressed) {
+        context.save();
+        context.globalCompositeOperation = 'lighter';
+        const glowRadius = 0.9 * this.unitPixels;
+        const glow = context.createRadialGradient(center.x, center.y, 0, center.x, center.y, glowRadius);
+        glow.addColorStop(0, rgba(rgb, flash * 0.9 + (pressed ? 0.25 : 0)));
         glow.addColorStop(1, rgba(rgb, 0));
-        g.fillStyle = glow;
-        g.beginPath();
-        g.ellipse(c.x, c.y, r, r * 0.5, 0, 0, Math.PI * 2);
-        g.fill();
-        g.restore();
+        context.fillStyle = glow;
+        context.beginPath();
+        context.ellipse(center.x, center.y, glowRadius, glowRadius * 0.5, 0, 0, Math.PI * 2);
+        context.fill();
+        context.restore();
       }
 
       // disco interno
-      g.fillStyle = pressed ? rgba(rgb, 1, 0.9) : '#140e22';
-      g.beginPath();
-      g.ellipse(c.x, c.y, rx * 0.86, ry * 0.86, 0, 0, Math.PI * 2);
-      g.fill();
+      context.fillStyle = pressed ? rgba(rgb, 1, 0.9) : '#140e22';
+      context.beginPath();
+      context.ellipse(center.x, center.y, radiusX * 0.86, radiusY * 0.86, 0, 0, Math.PI * 2);
+      context.fill();
 
       // anel
-      g.beginPath();
-      g.ellipse(c.x, c.y, rx, ry, 0, 0, Math.PI * 2);
-      g.strokeStyle = rgba(rgb, 0.25);
-      g.lineWidth = 0.3 * this.P;
-      g.stroke();
-      g.strokeStyle = rgba(rgb, 1, 1.1);
-      g.lineWidth = 0.11 * this.P;
-      g.stroke();
+      context.beginPath();
+      context.ellipse(center.x, center.y, radiusX, radiusY, 0, 0, Math.PI * 2);
+      context.strokeStyle = rgba(rgb, 0.25);
+      context.lineWidth = 0.3 * this.unitPixels;
+      context.stroke();
+      context.strokeStyle = rgba(rgb, 1, 1.1);
+      context.lineWidth = 0.11 * this.unitPixels;
+      context.stroke();
 
       // onda de choque
-      if (f > 0) {
-        const s = 1 + (1 - f) * 1.4;
-        g.strokeStyle = rgba(rgb, f * 0.9, 1.4);
-        g.lineWidth = 0.08 * this.P;
-        g.beginPath();
-        g.ellipse(c.x, c.y, rx * s, ry * s, 0, 0, Math.PI * 2);
-        g.stroke();
+      if (flash > 0) {
+        const ringScale = 1 + (1 - flash) * 1.4;
+        context.strokeStyle = rgba(rgb, flash * 0.9, 1.4);
+        context.lineWidth = 0.08 * this.unitPixels;
+        context.beginPath();
+        context.ellipse(center.x, center.y, radiusX * ringScale, radiusY * ringScale, 0, 0, Math.PI * 2);
+        context.stroke();
       }
     }
   }
 
-  private _drawNotes(v: StageView): void {
-    const notes = v.notes || [];
+  private _drawNotes(view: StageView): void {
+    const notes = view.notes || [];
     if (!notes.length) {
       return;
     }
-    const { time: t, speed } = v;
-    const ahead = (HW_LEN - HW_NEAR - 4) / speed;
+    const { time, speed } = view;
+    const ahead = (HIGHWAY_LENGTH - HIGHWAY_NEAR - 4) / speed;
     const visible: StageNote[] = [];
-    for (let i = lowerBound(notes, t - 3.5); i < notes.length; i++) {
-      const n = notes[i];
-      if (n.time - t > ahead) {
+    for (let i = lowerBound(notes, time - 3.5); i < notes.length; i++) {
+      const note = notes[i];
+      if (note.time - time > ahead) {
         break;
       }
-      const sustain = n.duration > 0;
-      if (n.state === NoteState.Hit && (!sustain || (!n.holding && n.releaseTime >= n.end - 1e-3))) {
+      const sustain = note.duration > 0;
+      if (note.state === NoteState.Hit && (!sustain || (!note.holding && note.releaseTime >= note.end - 1e-3))) {
         continue;
       }
-      const farD = sustain ? (n.end - t) * speed : (n.time - t) * speed;
-      if (farD < -this.despawn) {
+      const farDepth = sustain ? (note.end - time) * speed : (note.time - time) * speed;
+      if (farDepth < -this.despawn) {
         continue;
       }
-      visible.push(n);
+      visible.push(note);
     }
 
-    const g = this.ctx;
+    const context = this.context;
     // de trás para frente, para as notas próximas ficarem por cima
-    for (let k = visible.length - 1; k >= 0; k--) {
-      const n = visible[k];
-      const x = this.laneX(n.lane);
-      let rgb = LANE_RGB[n.lane];
-      if (n.energy) {
+    for (let i = visible.length - 1; i >= 0; i--) {
+      const note = visible[i];
+      const x = this.laneX(note.lane);
+      let rgb = LANE_RGB[note.lane];
+      if (note.energy) {
         rgb = ENERGY_RGB;
-      } else if (n.open) {
+      } else if (note.open) {
         rgb = OPEN_NOTE_RGB;
       }
       // a nota aberta ocupa a largura de todas as pistas
-      const openHalfWidth = (this.lanes * LANE_W) / 2 - 0.12;
-      const missed = n.state === NoteState.Missed;
-      const dropped = n.state === NoteState.Hit && !n.holding;
+      const openHalfWidth = (this.lanes * LANE_WIDTH) / 2 - 0.12;
+      const missed = note.state === NoteState.Missed;
+      const dropped = note.state === NoteState.Hit && !note.holding;
 
-      if (n.duration > 0) {
-        let start = n.time;
-        if (n.holding) {
-          start = t;
-        } else if (n.state === NoteState.Hit) {
-          start = n.releaseTime;
+      if (note.duration > 0) {
+        let start = note.time;
+        if (note.holding) {
+          start = time;
+        } else if (note.state === NoteState.Hit) {
+          start = note.releaseTime;
         }
-        const d0 = Math.max(-this.despawn, (start - t) * speed);
-        const d1 = Math.min(HW_LEN - HW_NEAR, (n.end - t) * speed);
-        if (d1 > d0) {
-          const w = n.holding ? 0.15 + Math.sin(this.time * 40) * 0.025 : 0.12;
+        const nearDepth = Math.max(-this.despawn, (start - time) * speed);
+        const farDepth = Math.min(HIGHWAY_LENGTH - HIGHWAY_NEAR, (note.end - time) * speed);
+        if (farDepth > nearDepth) {
+          const trailHalfWidth = note.holding ? 0.15 + Math.sin(this.time * 40) * 0.025 : 0.12;
           // rastro da nota aberta: faixa larga e mais transparente
-          const left = n.open ? -openHalfWidth : x - w;
-          const right = n.open ? openHalfWidth : x + w;
-          const trailAlpha = n.open ? 0.45 : 1;
+          const left = note.open ? -openHalfWidth : x - trailHalfWidth;
+          const right = note.open ? openHalfWidth : x + trailHalfWidth;
+          const trailAlpha = note.open ? 0.45 : 1;
           if (missed || dropped) {
-            g.fillStyle = 'rgba(42,37,53,0.7)';
-          } else if (n.holding) {
-            g.fillStyle = rgba(rgb, 0.3);
-            if (n.open) {
-              this.quad(left - 0.1, right + 0.1, d0, d1, 0.02);
+            context.fillStyle = 'rgba(42,37,53,0.7)';
+          } else if (note.holding) {
+            context.fillStyle = rgba(rgb, 0.3);
+            if (note.open) {
+              this.quad(left - 0.1, right + 0.1, nearDepth, farDepth, 0.02);
             } else {
-              this.quad(x - w * 2.6, x + w * 2.6, d0, d1, 0.02);
+              this.quad(x - trailHalfWidth * 2.6, x + trailHalfWidth * 2.6, nearDepth, farDepth, 0.02);
             }
-            g.fill();
-            g.fillStyle = rgba(rgb, trailAlpha, 1.4);
+            context.fill();
+            context.fillStyle = rgba(rgb, trailAlpha, 1.4);
           } else {
-            g.fillStyle = rgba(rgb, 0.85 * trailAlpha * this.fog(d0), 0.8);
+            context.fillStyle = rgba(rgb, 0.85 * trailAlpha * this.fog(nearDepth), 0.8);
           }
-          this.quad(left, right, d0, d1, 0.02);
-          g.fill();
+          this.quad(left, right, nearDepth, farDepth, 0.02);
+          context.fill();
         }
       }
 
-      if (n.state === NoteState.Hit) {
+      if (note.state === NoteState.Hit) {
         continue;
       }
-      const d = (n.time - t) * speed;
-      if (d < -this.despawn) {
+      const depth = (note.time - time) * speed;
+      if (depth < -this.despawn) {
         continue;
       }
-      const f = this.fog(d);
-      if (f <= 0) {
+      const fogAmount = this.fog(depth);
+      if (fogAmount <= 0) {
         continue;
       }
-      if (n.open) {
-        this._drawOpenNote(d, f, rgb, missed, openHalfWidth);
+      if (note.open) {
+        this._drawOpenNote(depth, fogAmount, rgb, missed, openHalfWidth);
         continue;
       }
-      const top = this.proj(x, d, 0.22);
-      const s = top.s;
-      const rx = 0.48 * this.P * s;
-      const ry = rx * (0.25 + 0.25 * Math.min(1, s));
-      const th = 0.11 * this.P * s;
+      const top = this.project(x, depth, 0.22);
+      const scale = top.scale;
+      const radiusX = 0.48 * this.unitPixels * scale;
+      const radiusY = radiusX * (0.25 + 0.25 * Math.min(1, scale));
+      const thickness = 0.11 * this.unitPixels * scale;
 
-      g.save();
-      g.globalAlpha = f;
+      context.save();
+      context.globalAlpha = fogAmount;
       // corpo (espessura)
-      g.fillStyle = missed ? '#221e2c' : rgba(rgb, 1, 0.45);
-      g.beginPath();
-      g.ellipse(top.x, top.y + th, rx, ry, 0, 0, Math.PI * 2);
-      g.fill();
-      g.fillRect(top.x - rx, top.y, rx * 2, th);
+      context.fillStyle = missed ? '#221e2c' : rgba(rgb, 1, 0.45);
+      context.beginPath();
+      context.ellipse(top.x, top.y + thickness, radiusX, radiusY, 0, 0, Math.PI * 2);
+      context.fill();
+      context.fillRect(top.x - radiusX, top.y, radiusX * 2, thickness);
       // halo barato (sem shadowBlur, que é caro com muitas notas)
       if (!missed) {
-        g.fillStyle = rgba(rgb, 0.22);
-        g.beginPath();
-        g.ellipse(top.x, top.y + th * 0.5, rx * 1.35, ry * 1.6, 0, 0, Math.PI * 2);
-        g.fill();
+        context.fillStyle = rgba(rgb, 0.22);
+        context.beginPath();
+        context.ellipse(top.x, top.y + thickness * 0.5, radiusX * 1.35, radiusY * 1.6, 0, 0, Math.PI * 2);
+        context.fill();
       }
       // topo
-      const grd = g.createLinearGradient(top.x, top.y - ry, top.x, top.y + ry);
+      const gradient = context.createLinearGradient(top.x, top.y - radiusY, top.x, top.y + radiusY);
       if (missed) {
-        grd.addColorStop(0, '#4a4558');
-        grd.addColorStop(1, '#2e2a3a');
-      } else if (n.energy) {
-        grd.addColorStop(0, '#ffffff');
-        grd.addColorStop(1, ENERGY);
+        gradient.addColorStop(0, '#4a4558');
+        gradient.addColorStop(1, '#2e2a3a');
+      } else if (note.energy) {
+        gradient.addColorStop(0, '#ffffff');
+        gradient.addColorStop(1, ENERGY);
       } else {
-        grd.addColorStop(0, rgba(rgb, 1, 1.35));
-        grd.addColorStop(1, rgba(rgb, 1, 0.8));
+        gradient.addColorStop(0, rgba(rgb, 1, 1.35));
+        gradient.addColorStop(1, rgba(rgb, 1, 0.8));
       }
-      g.fillStyle = grd;
-      g.beginPath();
-      g.ellipse(top.x, top.y, rx, ry, 0, 0, Math.PI * 2);
-      g.fill();
+      context.fillStyle = gradient;
+      context.beginPath();
+      context.ellipse(top.x, top.y, radiusX, radiusY, 0, 0, Math.PI * 2);
+      context.fill();
       // miolo branco
-      g.fillStyle = missed ? '#6a6578' : 'rgba(255,255,255,0.92)';
-      g.beginPath();
-      g.ellipse(top.x, top.y - th * 0.15, rx * 0.44, ry * 0.44, 0, 0, Math.PI * 2);
-      g.fill();
-      g.restore();
+      context.fillStyle = missed ? '#6a6578' : 'rgba(255,255,255,0.92)';
+      context.beginPath();
+      context.ellipse(top.x, top.y - thickness * 0.15, radiusX * 0.44, radiusY * 0.44, 0, 0, Math.PI * 2);
+      context.fill();
+      context.restore();
     }
   }
 
   /** Nota aberta: uma barra deitada de um lado a outro da pista, na profundidade `depth`. */
   private _drawOpenNote(depth: number, fog: number, rgb: Rgb, missed: boolean, halfWidth: number): void {
-    const g = this.ctx;
+    const context = this.context;
     const thickness = 0.3; // metade da espessura da barra, em profundidade
     const bottom = 0.04;
     const top = 0.26;
-    g.save();
-    g.globalAlpha = fog;
+    context.save();
+    context.globalAlpha = fog;
     // halo
     if (!missed) {
-      g.fillStyle = rgba(rgb, 0.3);
+      context.fillStyle = rgba(rgb, 0.3);
       this.quad(-halfWidth - 0.15, halfWidth + 0.15, depth - thickness * 2, depth + thickness * 2, 0.02);
-      g.fill();
+      context.fill();
     }
     // frente da barra (espessura)
-    const frontLeftBottom = this.proj(-halfWidth, depth - thickness, bottom);
-    const frontRightBottom = this.proj(halfWidth, depth - thickness, bottom);
-    const frontRightTop = this.proj(halfWidth, depth - thickness, top);
-    const frontLeftTop = this.proj(-halfWidth, depth - thickness, top);
-    g.fillStyle = missed ? '#221e2c' : rgba(rgb, 1, 0.45);
-    g.beginPath();
-    g.moveTo(frontLeftBottom.x, frontLeftBottom.y);
-    g.lineTo(frontRightBottom.x, frontRightBottom.y);
-    g.lineTo(frontRightTop.x, frontRightTop.y);
-    g.lineTo(frontLeftTop.x, frontLeftTop.y);
-    g.closePath();
-    g.fill();
+    const frontLeftBottom = this.project(-halfWidth, depth - thickness, bottom);
+    const frontRightBottom = this.project(halfWidth, depth - thickness, bottom);
+    const frontRightTop = this.project(halfWidth, depth - thickness, top);
+    const frontLeftTop = this.project(-halfWidth, depth - thickness, top);
+    context.fillStyle = missed ? '#221e2c' : rgba(rgb, 1, 0.45);
+    context.beginPath();
+    context.moveTo(frontLeftBottom.x, frontLeftBottom.y);
+    context.lineTo(frontRightBottom.x, frontRightBottom.y);
+    context.lineTo(frontRightTop.x, frontRightTop.y);
+    context.lineTo(frontLeftTop.x, frontLeftTop.y);
+    context.closePath();
+    context.fill();
     // topo
-    g.fillStyle = missed ? '#3a3548' : rgba(rgb, 1, 1.2);
+    context.fillStyle = missed ? '#3a3548' : rgba(rgb, 1, 1.2);
     this.quad(-halfWidth, halfWidth, depth - thickness, depth + thickness, top);
-    g.fill();
+    context.fill();
     // faixa clara no meio
-    g.fillStyle = missed ? '#6a6578' : 'rgba(255,255,255,0.9)';
+    context.fillStyle = missed ? '#6a6578' : 'rgba(255,255,255,0.9)';
     this.quad(-halfWidth * 0.9, halfWidth * 0.9, depth - thickness * 0.25, depth + thickness * 0.25, top + 0.005);
-    g.fill();
-    g.restore();
+    context.fill();
+    context.restore();
   }
 
-  private _drawParticles(dt: number): void {
-    const g = this.ctx;
-    g.save();
-    g.globalCompositeOperation = 'lighter';
-    const grav = 14 * this.P;
-    let w = 0;
-    for (const p of this.particles) {
-      p.life -= dt;
-      if (p.life <= 0) {
+  private _drawParticles(deltaSeconds: number): void {
+    const context = this.context;
+    context.save();
+    context.globalCompositeOperation = 'lighter';
+    const gravity = 14 * this.unitPixels;
+    let kept = 0;
+    for (const particle of this.particles) {
+      particle.life -= deltaSeconds;
+      if (particle.life <= 0) {
         continue;
       }
-      p.vy += grav * dt;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      g.fillStyle = rgba(p.rgb, p.life / p.max, 1.5);
-      g.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
-      this.particles[w++] = p;
+      particle.velocityY += gravity * deltaSeconds;
+      particle.x += particle.velocityX * deltaSeconds;
+      particle.y += particle.velocityY * deltaSeconds;
+      context.fillStyle = rgba(particle.rgb, particle.life / particle.maxLife, 1.5);
+      context.fillRect(particle.x - particle.size / 2, particle.y - particle.size / 2, particle.size, particle.size);
+      this.particles[kept++] = particle;
     }
-    this.particles.length = w;
-    g.restore();
+    this.particles.length = kept;
+    context.restore();
   }
 
   // ------------------------------------------------------------------ frame
 
   /** Desenha um frame. */
-  render(dt: number, v: StageView): void {
-    this.time += dt;
-    const g = this.ctx;
-    const dist = v.time * v.speed;
+  render(deltaSeconds: number, view: StageView): void {
+    this.time += deltaSeconds;
+    const context = this.context;
+    const distance = view.time * view.speed;
     // a pista desliza e muda de tamanho ao entrar/sair da tela inicial
     const target = this._target();
-    const ease = Math.min(1, dt * 7);
-    this.cx += (target.cx - this.cx) * ease;
-    this.P += (target.P - this.P) * ease;
-    this.energyMix += ((v.energyActive ? 1 : 0) - this.energyMix) * Math.min(1, dt * 4);
+    const ease = Math.min(1, deltaSeconds * 7);
+    this.centerX += (target.centerX - this.centerX) * ease;
+    this.unitPixels += (target.unitPixels - this.unitPixels) * ease;
+    this.energyMix += ((view.energyActive ? 1 : 0) - this.energyMix) * Math.min(1, deltaSeconds * 4);
 
     // pulso na batida
     let lastBeat = -Infinity;
-    const beats = v.beats || [];
-    const bi = lowerBound(beats, v.time + 1e-6);
-    if (bi > 0) {
-      lastBeat = beats[bi - 1].time;
+    const beats = view.beats || [];
+    const beatIndex = lowerBound(beats, view.time + 1e-6);
+    if (beatIndex > 0) {
+      lastBeat = beats[beatIndex - 1].time;
     }
-    const pulse = Math.exp(-Math.max(0, v.time - lastBeat) * 7);
+    const pulse = Math.exp(-Math.max(0, view.time - lastBeat) * 7);
 
-    const shakeOffset = this.trackShake.update(dt, this.P);
-    g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    g.translate(shakeOffset.x, shakeOffset.y + pulse * 1.5);
+    const shakeOffset = this.trackShake.update(deltaSeconds, this.unitPixels);
+    context.setTransform(this.pixelRatio, 0, 0, this.pixelRatio, 0, 0);
+    context.translate(shakeOffset.x, shakeOffset.y + pulse * 1.5);
 
     const frame: ConcertFrame = {
-      width: this.W, height: this.H, centerX: this.cx, horizonY: this.hy,
+      width: this.width, height: this.height, centerX: this.centerX, horizonY: this.horizonY,
       time: this.time, pulse, energyMix: this.energyMix, energyRgb: ENERGY_RGB,
     };
     this._drawSky();
-    this.concert.drawBack(g, frame);
+    this.concert.drawBack(context, frame);
     if (this.videoMode) {
       this._drawVideoGlow();
     } else {
       this._drawSun();
     }
-    this.concert.drawCrowd(g, frame);
+    this.concert.drawCrowd(context, frame);
     // pista subindo do pé da tela (início da partida)
-    const rise = v.rise ?? 1;
+    const rise = view.rise ?? 1;
     if (rise >= 1 && this.lastRise < 1) {
       this.trackShake.kick(TRACK_SHAKE.rise);
     }
     this.lastRise = rise;
     // ease-out cúbico: sobe rápido e freia chegando no lugar
-    const drop = (1 - rise) ** 3 * (this.H - this.hy + 20);
-    g.save();
-    g.translate(0, drop);
-    this._drawHighway(v, dist, pulse);
-    this._drawTargets(pulse, dt);
-    this._drawNotes(v);
-    this._drawParticles(dt);
-    g.restore();
-    this._drawLightning(dt);
+    const drop = (1 - rise) ** 3 * (this.height - this.horizonY + 20);
+    context.save();
+    context.translate(0, drop);
+    this._drawHighway(view, distance, pulse);
+    this._drawTargets(pulse, deltaSeconds);
+    this._drawNotes(view);
+    this._drawParticles(deltaSeconds);
+    context.restore();
+    this._drawLightning(deltaSeconds);
   }
 }
