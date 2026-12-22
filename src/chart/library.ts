@@ -168,6 +168,16 @@ export async function fetchLibrary(): Promise<LibraryEntry[]> {
   });
 }
 
+/**
+ * O erro ao carregar uma música vale para sempre? Os do próprio conteúdo
+ * (arquivo que não existe, chart ilegível ou sem notas) são UserError e valem.
+ * Os outros, como a queda da rede (o fetch rejeita com TypeError), passam:
+ * vale tentar de novo.
+ */
+export function isPermanentLoadError(error: unknown): boolean {
+  return error instanceof UserError;
+}
+
 /** Baixa e interpreta o chart de uma música da lista. */
 export async function loadLibrarySong(entry: LibrarySong): Promise<ChartSong> {
   const data = await (await fetchFile(entry.chart)).arrayBuffer();

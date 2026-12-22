@@ -6,7 +6,7 @@ import {
   type DifficultyKey, type KeyBinding,
 } from './config.ts';
 import { AudioEngine } from './audio/engine.ts';
-import { fetchLibrary, isPlayable, loadLibrarySong, type LibraryEntry } from './chart/library.ts';
+import { fetchLibrary, isPermanentLoadError, isPlayable, loadLibrarySong, type LibraryEntry } from './chart/library.ts';
 import type { ChartSong } from './chart/chartSong.ts';
 import type { Beat } from './chart/parseChart.ts';
 import { bindKeyboard, buildTouch, keyLabel } from './input.ts';
@@ -197,7 +197,9 @@ let libraryLoaded = false;
 let libraryError: unknown = null; // por que o songs.json não carregou
 let entry: LibraryEntry | null = null; // música selecionada na lista
 let song: ChartSong | null = null; // música selecionada, já carregada (null enquanto carrega)
-const songCache = new Map<string, ChartSong | Error>(); // id → música ou o erro ao carregar
+// id → música ou o erro ao carregar. Um erro que não é do conteúdo (queda da rede)
+// fica só até a próxima seleção da música, que tenta carregar de novo.
+const songCache = new Map<string, ChartSong | Error>();
 
 // acesso para depuração no console, só no `npm run dev`
 if (import.meta.env.DEV) {
@@ -583,7 +585,11 @@ async function selectSong(id: string): Promise<void> {
   }
   settings.song = entry.id;
   saveSettings();
-  const cached = songCache.get(entry.id);
+  let cached = songCache.get(entry.id);
+  if (cached instanceof Error && !isPermanentLoadError(cached)) {
+    songCache.delete(entry.id); // falhou por outro motivo (rede): tenta de novo
+    cached = undefined;
+  }
   // (entradas com erro no songs.json já estão no cache, como Error)
   if (cached || !isPlayable(entry)) {
     if (cached && !(cached instanceof Error)) {
@@ -593,16 +599,16 @@ async function selectSong(id: string): Promise<void> {
     return;
   }
   refreshMenu();
-  const e = entry;
+  const selected = entry;
   let loaded: ChartSong | Error;
   try {
-    loaded = await loadLibrarySong(e);
-  } catch (err) {
-    console.error(err);
-    loaded = err instanceof Error ? err : new Error(String(err));
+    loaded = await loadLibrarySong(selected);
+  } catch (error) {
+    console.error(error);
+    loaded = error instanceof Error ? error : new Error(String(error));
   }
-  songCache.set(e.id, loaded);
-  if (entry !== e) {
+  songCache.set(selected.id, loaded);
+  if (entry !== selected) {
     return;
   } // o jogador já escolheu outra música
   if (!(loaded instanceof Error)) {
