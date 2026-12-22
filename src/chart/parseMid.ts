@@ -13,7 +13,7 @@
 //       SysEx "PS" (F0 50 53 00 00 <dif> <tipo> <liga> F7): tipo 1 = notas
 //       abertas, tipo 4 = tap; dif 0–3 ou 0xFF (todas)
 
-import { msg, UserError } from '../i18n/index.ts';
+import { messages, UserError } from '../i18n/index.ts';
 import type { ChartDiffName, NoteFlags, ParsedChart, Phrase, RawNote, Section, Tempo, TimeSig, Track } from './parseChart.ts';
 
 /** Evento de uma trilha MIDI, com tick absoluto. */
@@ -60,7 +60,7 @@ class Reader {
   get done(): boolean { return this.p >= this.b.length; }
   u8(): number {
     if (this.p >= this.b.length) {
-      throw new UserError(() => msg().errors.midEnd);
+      throw new UserError(() => messages().errors.midEnd);
     }
     return this.b[this.p++];
   }
@@ -69,7 +69,7 @@ class Reader {
   str(n: number): string { return String.fromCharCode(...this.bytes(n)); }
   bytes(n: number): Uint8Array {
     if (this.p + n > this.b.length) {
-      throw new UserError(() => msg().errors.midEnd);
+      throw new UserError(() => messages().errors.midEnd);
     }
     const out = this.b.subarray(this.p, this.p + n);
     this.p += n;
@@ -85,7 +85,7 @@ class Reader {
         return v;
       }
     }
-    throw new UserError(() => msg().errors.midVarLength);
+    throw new UserError(() => messages().errors.midVarLength);
   }
 }
 
@@ -119,7 +119,7 @@ function readTrack(r: Reader): MidiEvent[] {
       d1 = r.u8();
     } else {
       if (!status) {
-        throw new UserError(() => msg().errors.midNoStatus);
+        throw new UserError(() => messages().errors.midNoStatus);
       }
       d1 = b;
     }
@@ -258,7 +258,7 @@ export function isMidi(buffer: ArrayBuffer): boolean {
 export function parseMid(buffer: ArrayBuffer): ParsedChart {
   const r = new Reader(new Uint8Array(buffer));
   if (r.b.length < 14 || r.str(4) !== 'MThd') {
-    throw new UserError(() => msg().errors.notMid);
+    throw new UserError(() => messages().errors.notMid);
   }
   const headerLen = r.u32();
   const format = r.u16();
@@ -266,10 +266,10 @@ export function parseMid(buffer: ArrayBuffer): ParsedChart {
   const division = r.u16();
   r.bytes(headerLen - 6);
   if (division & 0x8000) {
-    throw new UserError(() => msg().errors.midSmpte);
+    throw new UserError(() => messages().errors.midSmpte);
   }
   if (format === 2) {
-    throw new UserError(() => msg().errors.midType2);
+    throw new UserError(() => messages().errors.midType2);
   }
   const resolution = division || 480;
 
@@ -288,7 +288,7 @@ export function parseMid(buffer: ArrayBuffer): ParsedChart {
     tracks.push({ name: nameData ? decodeText(nameData).trim() : '', events });
   }
   if (!tracks.length) {
-    throw new UserError(() => msg().errors.midNoTracks);
+    throw new UserError(() => messages().errors.midNoTracks);
   }
 
   // andamentos e compassos: normalmente na trilha 0, mas aceita de qualquer uma

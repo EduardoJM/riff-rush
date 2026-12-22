@@ -11,7 +11,7 @@
 //   }
 
 import type { Messages } from '../i18n/pt.ts';
-import { msg, UserError } from '../i18n/index.ts';
+import { messages, UserError } from '../i18n/index.ts';
 import type { DifficultyKey } from '../config.ts';
 
 /** Nome da dificuldade como aparece no arquivo. */
@@ -166,7 +166,7 @@ export function parseChart(text: string): ParsedChart {
   }
 
   if (!sections.Song && !sections.SyncTrack) {
-    throw new UserError(() => msg().errors.notChart);
+    throw new UserError(() => messages().errors.notChart);
   }
 
   // [Song]

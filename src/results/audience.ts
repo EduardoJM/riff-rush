@@ -1,6 +1,6 @@
 // Comentários da plateia no fim da música, tirados das estatísticas da partida.
 import type { GameResult } from '../game.ts';
-import { formatNumber, msg } from '../i18n/index.ts';
+import { formatNumber, messages } from '../i18n/index.ts';
 
 /** Acerto com uma casa decimal ("92,5%"). */
 export const formatAccuracy = (result: GameResult): string =>
@@ -20,7 +20,7 @@ export interface AudienceComment {
 
 /** Comentário sobre a maior sequência sem errar. */
 function comboComment(maxCombo: number, result: GameResult): string {
-  const texts = msg().audience;
+  const texts = messages().audience;
   if (result.miss === 0 && maxCombo === result.total) {
     return texts.fullCombo(maxCombo);
   }
@@ -32,7 +32,7 @@ function comboComment(maxCombo: number, result: GameResult): string {
 
 /** Comentário sobre as notas no tempo exato. */
 function perfectComment(perfect: number, total: number): string {
-  const texts = msg().audience;
+  const texts = messages().audience;
   if (perfect / total >= 0.6) {
     return pick(texts.perfectHigh(perfect));
   }
@@ -41,7 +41,7 @@ function perfectComment(perfect: number, total: number): string {
 
 /** Comentário sobre as notas um pouco fora do tempo. */
 function goodComment(good: number, total: number): string {
-  const texts = msg().audience;
+  const texts = messages().audience;
   if (good === 0) {
     return texts.goodNone;
   }
@@ -50,7 +50,7 @@ function goodComment(good: number, total: number): string {
 
 /** Comentário sobre as notas erradas. */
 function missComment(misses: number, total: number): string {
-  const texts = msg().audience;
+  const texts = messages().audience;
   if (misses === 0) {
     return texts.missNone;
   }
@@ -62,7 +62,7 @@ function missComment(misses: number, total: number): string {
 
 /** Comentários da plateia sobre a partida: um por estatística, mais um se bateu o recorde. */
 export function audienceComments(result: GameResult, record: boolean): AudienceComment[] {
-  const texts = msg().audience;
+  const texts = messages().audience;
   const total = result.total || 1;
   const list: { text: string; tag: string }[] = [];
   const add = (text: string, tag: string): void => {

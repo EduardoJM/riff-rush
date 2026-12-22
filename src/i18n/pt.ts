@@ -1,8 +1,8 @@
 // Textos em português. Este arquivo define quais textos existem: os outros
 // idiomas têm o tipo Messages e o build falha se faltar algum.
 
-const num = (n: number): string => n.toLocaleString('pt-BR');
-const pl = (n: number, one: string, many: string): string => `${num(n)} ${n === 1 ? one : many}`;
+const formatCount = (count: number): string => count.toLocaleString('pt-BR');
+const plural = (count: number, one: string, many: string): string => `${formatCount(count)} ${count === 1 ? one : many}`;
 
 export const pt = {
   /** textos fixos do index.html: data-i18n (conteúdo, aceita HTML) e data-i18n-label (title e aria-label) */
@@ -59,16 +59,16 @@ export const pt = {
   },
 
   menu: {
-    songsToPlay: (n: number) => pl(n, 'música para tocar', 'músicas para tocar'),
-    songCount: (n: number) => pl(n, 'música', 'músicas'),
+    songsToPlay: (count: number) => plural(count, 'música para tocar', 'músicas para tocar'),
+    songCount: (count: number) => plural(count, 'música', 'músicas'),
     loadingSongs: 'Carregando músicas…',
     noSongs: 'Nenhuma música na lista. Coloque o chart em <code>public/charts/</code> e cadastre a música em <code>public/songs.json</code>.',
-    songsFailed: (why: string) => `Não foi possível carregar a lista de músicas: ${why}`,
+    songsFailed: (reason: string) => `Não foi possível carregar a lista de músicas: ${reason}`,
     loadingChart: 'Carregando chart…',
     chartUnreadable: 'O chart dessa música não pôde ser lido',
     fixSong: 'Corrija essa música no songs.json',
     charter: (name: string) => `Notas por ${name}`,
-    lanes: (n: number) => pl(n, 'pista', 'pistas'),
+    lanes: (count: number) => plural(count, 'pista', 'pistas'),
     unfinished: 'inacabada',
     unfinishedTitle: 'Dificuldade inacabada neste chart (quase sem notas)',
     missing: 'não tem',
@@ -92,7 +92,7 @@ export const pt = {
     loadingVideo: 'Carregando vídeo…',
     clickVideo: 'O navegador bloqueou o som: clique no vídeo para começar ▶',
     buffering: 'Carregando…',
-    nextNote: (s: number) => `Próxima nota em ${s} s`,
+    nextNote: (seconds: number) => `Próxima nota em ${seconds} seconds`,
   },
 
   controls: {
@@ -114,7 +114,7 @@ export const pt = {
     padConflict: (actions: string[]) =>
       `Esse botão já é usado em ${actions.join(' e ')}. Troque ${actions.length > 1 ? 'uma delas' : 'essa ação'} antes.`,
     padReserved: 'O botão central do controle não pode ser usado.',
-    lane: (n: number) => `pista ${n}`,
+    lane: (count: number) => `pista ${count}`,
     energy: 'Energia',
     pause: 'Pausar',
     confirm: 'Escolher (menu)',
@@ -123,9 +123,9 @@ export const pt = {
 
   results: {
     newRecord: 'NOVO RECORDE!',
-    record: (score: number) => `Recorde: ${num(score)}`,
+    record: (score: number) => `Recorde: ${formatCount(score)}`,
     now: 'agora',
-    minutes: (n: number) => `${n} min`,
+    minutes: (count: number) => `${count} min`,
   },
 
   /** comentários de quem assistiu; nas listas, um é sorteado */
@@ -134,12 +134,12 @@ export const pt = {
       'Rafa Distorção', 'Bia do Gargarejo', 'Tio do Air Guitar', 'Jéssica Headbanger', 'Marcão da Grade',
       'Lu Palhetada', 'Dudu Moshpit', 'Carol Riff', 'Seu Valdir', 'Nina Amplificada', 'Téo Backstage', 'Paty Pogo',
     ],
-    tagRecord: (score: number) => `Recorde · ${num(score)}`,
+    tagRecord: (score: number) => `Recorde · ${formatCount(score)}`,
     tagSatisfaction: (percent: string) => `Satisfação · ${percent}`,
-    tagCombo: (n: number) => `Maior combo · ${num(n)}`,
-    tagPerfect: (n: number) => `Perfeitos · ${num(n)}`,
-    tagGood: (n: number) => `Bons · ${num(n)}`,
-    tagMiss: (n: number) => `Erros · ${num(n)}`,
+    tagCombo: (count: number) => `Maior combo · ${formatCount(count)}`,
+    tagPerfect: (count: number) => `Perfeitos · ${formatCount(count)}`,
+    tagGood: (count: number) => `Bons · ${formatCount(count)}`,
+    tagMiss: (count: number) => `Erros · ${formatCount(count)}`,
 
     record: [
       'NOVO RECORDE! Eu estava lá, vou contar pros meus netos 🙌',
@@ -155,30 +155,30 @@ export const pt = {
       'Fui ao banheiro e não perdi nada 😬'],
     stars1: ['Pedi reembolso.', 'Acho que a banda esqueceu de ensaiar…', 'Meu ouvido ainda tá se recuperando.'],
 
-    fullCombo: (n: number) => `FULL COMBO! ${pl(n, 'nota', 'notas')} seguidas sem errar NENHUMA. Como??`,
-    comboHigh: (n: number) => [
-      `Aquela sequência de ${n} notas sem errar me deu arrepio 🤯`,
-      `Contei ${n} notas seguidas sem vacilar. Contei mesmo, sou chato.`,
+    fullCombo: (count: number) => `FULL COMBO! ${plural(count, 'nota', 'notas')} seguidas sem errar NENHUMA. Como??`,
+    comboHigh: (count: number) => [
+      `Aquela sequência de ${count} notas sem errar me deu arrepio 🤯`,
+      `Contei ${count} notas seguidas sem vacilar. Contei mesmo, sou chato.`,
     ],
-    comboMid: (n: number) => `Teve um trecho com ${n} notas certinhas em sequência, a galera foi à loucura!`,
-    comboLow: (n: number) => `A maior sequência foi de ${pl(n, 'nota', 'notas')}… faltou embalar 😅`,
+    comboMid: (count: number) => `Teve um trecho com ${count} notas certinhas em sequência, a galera foi à loucura!`,
+    comboLow: (count: number) => `A maior sequência foi de ${plural(count, 'nota', 'notas')}… faltou embalar 😅`,
 
-    perfectHigh: (n: number) => [
-      `${n} notas cravadas no tempo exato. É um metrônomo humano?`,
-      `Fiquei de olho: ${n} notas PERFEITAS. Respeito.`,
+    perfectHigh: (count: number) => [
+      `${count} notas cravadas no tempo exato. É um metrônomo humano?`,
+      `Fiquei de olho: ${count} notas PERFEITAS. Respeito.`,
     ],
-    perfectMid: (n: number) => `${pl(n, 'nota perfeita', 'notas perfeitas')}, o resto foi quase lá. Bonito de ver.`,
-    perfectLow: (n: number) => `Só ${pl(n, 'nota', 'notas')} no tempo certinho… o baterista ficou perdido.`,
+    perfectMid: (count: number) => `${plural(count, 'nota perfeita', 'notas perfeitas')}, o resto foi quase lá. Bonito de ver.`,
+    perfectLow: (count: number) => `Só ${plural(count, 'nota', 'notas')} no tempo certinho… o baterista ficou perdido.`,
 
     goodNone: 'Nenhuma nota "mais ou menos". Ou cravava, ou cravava.',
-    goodMany: (n: number) => `${pl(n, 'nota', 'notas')} um tiquinho fora do tempo, mas o feeling tava lá 🎸`,
-    goodFew: (n: number) =>
-      `${n === 1 ? 'Uma nota meio atrasada' : `Umas ${n} notas meio atrasadas`}, ninguém percebeu. Só eu.`,
+    goodMany: (count: number) => `${plural(count, 'nota', 'notas')} um tiquinho fora do tempo, mas o feeling tava lá 🎸`,
+    goodFew: (count: number) =>
+      `${count === 1 ? 'Uma nota meio atrasada' : `Umas ${count} notas meio atrasadas`}, ninguém percebeu. Só eu.`,
 
     missNone: 'Zero erros. ZERO. Isso foi playback, só pode.',
-    missFew: (n: number) => `Errou só ${pl(n, 'nota', 'notas')}, nem deu pra notar.`,
-    missSome: (n: number) => `${pl(n, 'nota ficou', 'notas ficaram')} pelo caminho, mas o show seguiu 💪`,
-    missMany: (n: number) => `${pl(n, 'nota errada', 'notas erradas')}… o baixista olhou feio a noite toda.`,
+    missFew: (count: number) => `Errou só ${plural(count, 'nota', 'notas')}, nem deu pra notar.`,
+    missSome: (count: number) => `${plural(count, 'nota ficou', 'notas ficaram')} pelo caminho, mas o show seguiu 💪`,
+    missMany: (count: number) => `${plural(count, 'nota errada', 'notas erradas')}… o baixista olhou feio a noite toda.`,
   },
 
   /** problemas no songs.json */
@@ -196,7 +196,7 @@ export const pt = {
 
   errors: {
     fileNotFound: (path: string) => `Arquivo não encontrado: ${path}`,
-    songsNotJson: (why: string) => `songs.json não é um JSON válido: ${why}`,
+    songsNotJson: (reason: string) => `songs.json não é um JSON válido: ${reason}`,
     songsNoList: 'songs.json precisa ter uma lista "songs".',
     noTrack: 'O chart não tem trilha de guitarra, baixo ou teclado de 5 trastes (bateria não é suportada).',
     noNotes: 'O chart não tem notas.',

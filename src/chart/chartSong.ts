@@ -1,7 +1,7 @@
 // Música vinda de um .chart ou notes.mid do Clone Hero. Só notas e tempo: o som vem do
 // vídeo do YouTube.
 
-import { msg, UserError } from '../i18n/index.ts';
+import { messages, UserError } from '../i18n/index.ts';
 import { CHART_DIFFS, pickInstrument, buildNotes, buildBeats } from './parseChart.ts';
 import type { Beat, Instrument, ParsedChart, SongNote } from './parseChart.ts';
 import { DIFFICULTIES, type DifficultyKey } from '../config.ts';
@@ -73,14 +73,14 @@ export class ChartSong {
     this.chart = chart;
     const instrument = pickInstrument(chart);
     if (!instrument) {
-      throw new UserError(() => msg().errors.noTrack);
+      throw new UserError(() => messages().errors.noTrack);
     }
     this.instrument = instrument;
     this.skip = Number(info.skip) || 0;
     // song.ini: positivo atrasa as notas; pularInicio positivo adianta
     this.delay = (Number(ini.delay) || 0) / 1000 - this.skip;
 
-    this.title = info.title || ini.name || chart.meta.Name || fallbackName || msg().errors.unnamedSong;
+    this.title = info.title || ini.name || chart.meta.Name || fallbackName || messages().errors.unnamedSong;
     this.artistName = info.artist || ini.artist || chart.meta.Artist || '';
     this.year = info.year || ini.year || '';
     this.charter = info.charter || ini.charter || ini.frets || chart.meta.Charter || '';
@@ -113,7 +113,7 @@ export class ChartSong {
       this.incomplete = [];
     }
     if (!this.available.length) {
-      throw new UserError(() => msg().errors.noNotes);
+      throw new UserError(() => messages().errors.noNotes);
     }
 
     this.length = songEnd;
@@ -123,8 +123,8 @@ export class ChartSong {
   }
 
   get artist(): string {
-    const diffs = this.available.map((d) => msg().html[d]).join(', ');
-    return [this.artistName, msg().instrument[this.instrument.key], diffs].filter(Boolean).join(' · ');
+    const diffs = this.available.map((d) => messages().html[d]).join(', ');
+    return [this.artistName, messages().instrument[this.instrument.key], diffs].filter(Boolean).join(' · ');
   }
 
   hasDifficulty(d: DifficultyKey): boolean {
@@ -138,7 +138,7 @@ export class ChartSong {
     }
     const res = buildNotes(this.chart, this.instrument.key, CHART_DIFFS[diffKey], this.delay);
     if (!res) {
-      throw new UserError(() => msg().errors.noDifficulty(msg().html[diffKey]));
+      throw new UserError(() => messages().errors.noDifficulty(messages().html[diffKey]));
     }
     const lanes = Math.min(5, Math.max(DIFFICULTIES[diffKey].lanes, res.maxFret + 1));
     // pularInicio: as notas que ficaram antes do zero são descartadas

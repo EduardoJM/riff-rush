@@ -1,7 +1,7 @@
 // Configurações do jogador e recordes, guardados no localStorage.
 import { DIFFICULTIES, DEFAULT_KEYS, type DifficultyKey, type KeyBinding } from './config.ts';
 import { DEFAULT_PAD, validPadBindings, type PadBindings } from './gamepad.ts';
-import { isLang, type Lang } from './i18n/index.ts';
+import { isLanguageCode, type LanguageCode } from './i18n/index.ts';
 
 export interface Settings {
   difficulty: DifficultyKey;
@@ -11,7 +11,7 @@ export interface Settings {
   /** id da última música escolhida */
   song?: string;
   /** idioma escolhido pelo jogador; sem escolha, vale o do navegador */
-  lang?: Lang;
+  lang?: LanguageCode;
 }
 
 const SETTINGS_KEY = 'riffrush.settings';
@@ -48,7 +48,7 @@ export function parseSettings(stored: Record<string, unknown>): Settings {
   // versão anterior guardava só as pistas (um array)
   const storedPad: unknown = Array.isArray(settings.pad) ? { ...DEFAULT_PAD, lanes: settings.pad } : settings.pad;
   settings.pad = validPadBindings(storedPad) ? storedPad : { ...DEFAULT_PAD, lanes: [...DEFAULT_PAD.lanes] };
-  if (!isLang(settings.lang)) {
+  if (!isLanguageCode(settings.lang)) {
     delete settings.lang;
   }
   return settings;

@@ -13,7 +13,7 @@
 //     "cover": "charts/black-sabbath-iron-man/album.jpg", (opcional: capa do álbum)
 //     "charter": "SucreMondes"                       (opcional: quem fez as notas)
 //   }
-import { msg, UserError } from '../i18n/index.ts';
+import { messages, UserError } from '../i18n/index.ts';
 import type { Messages } from '../i18n/pt.ts';
 import { parseChart, decodeChartText, parseIni, type ParsedChart } from './parseChart.ts';
 import { parseMid } from './parseMid.ts';
@@ -75,7 +75,7 @@ async function fetchFile(path: string): Promise<Response> {
   // o servidor de desenvolvimento devolve o index.html para arquivos que não existem
   const html = (res.headers.get('content-type') || '').includes('text/html');
   if (!res.ok || html) {
-    throw new UserError(() => msg().errors.fileNotFound(path));
+    throw new UserError(() => messages().errors.fileNotFound(path));
   }
   return res;
 }
@@ -146,12 +146,12 @@ export async function fetchLibrary(): Promise<LibraryEntry[]> {
     data = await (await fetchFile('songs.json')).json();
   } catch (err) {
     throw err instanceof SyntaxError
-      ? new UserError(() => msg().errors.songsNotJson(err.message), { cause: err })
+      ? new UserError(() => messages().errors.songsNotJson(err.message), { cause: err })
       : err;
   }
   const list: unknown = Array.isArray(data) ? data : (data as { songs?: unknown } | null)?.songs;
   if (!Array.isArray(list)) {
-    throw new UserError(() => msg().errors.songsNoList);
+    throw new UserError(() => messages().errors.songsNoList);
   }
   return list.map((entry: unknown, i): LibraryEntry => {
     const error = validateEntry(entry);
@@ -163,7 +163,7 @@ export async function fetchLibrary(): Promise<LibraryEntry[]> {
       id: `invalida:${i}`,
       name: (typeof e?.nome === 'string' && e.nome.trim()) || `songs.json #${i + 1}`,
       artist: typeof e?.banda === 'string' ? e.banda : '',
-      error: new UserError(() => `songs.json: ${msg().songsJson[error]}`),
+      error: new UserError(() => `songs.json: ${messages().songsJson[error]}`),
     };
   });
 }

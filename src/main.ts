@@ -11,7 +11,7 @@ import { VideoPlayer } from './video.ts';
 import { VideoClock } from './clock.ts';
 import { Demo, DEMO_LANES } from './demo.ts';
 import {
-  LANGUAGES, UserError, detectLang, errorText, formatNumber, formatTime, getLang, isLang, msg, setLang,
+  LANGUAGES, UserError, detectLanguage, errorText, formatNumber, formatTime, getLanguage, isLanguageCode, messages, setLanguage,
 } from './i18n/index.ts';
 import { $, find } from './dom.ts';
 import { Hud } from './hud/hud.ts';
@@ -36,7 +36,7 @@ declare global {
 // ------------------------------------------------------------ configurações
 
 const settings = loadSettings();
-setLang(settings.lang ?? detectLang()); // antes de tudo: preenche os textos do index.html
+setLanguage(settings.lang ?? detectLanguage()); // antes de tudo: preenche os textos do index.html
 const saveSettings = (): void => storeSettings(settings);
 const VOLUME = 100; // volume do vídeo do YouTube
 
@@ -124,7 +124,7 @@ function leaveHome(destination: Page): void {
 function renderHomeSongs(): void {
   const playable = library.filter(isPlayable);
   $('homeSongs').hidden = !playable.length;
-  $('homeSongCount').textContent = msg().menu.songsToPlay(playable.length);
+  $('homeSongCount').textContent = messages().menu.songsToPlay(playable.length);
   $('homeCovers').innerHTML = playable.map((libraryEntry) => {
     const cover = coverOf(libraryEntry);
     const label = escapeHtml(`${libraryEntry.name} · ${libraryEntry.artist}`);
@@ -247,13 +247,13 @@ function refreshMenu(): void {
 /** Por que a lista de músicas está vazia (HTML). */
 function emptyListText(): string {
   if (libraryError !== null) {
-    return msg().menu.songsFailed(escapeHtml(errorText(libraryError)));
+    return messages().menu.songsFailed(escapeHtml(errorText(libraryError)));
   }
-  return libraryLoaded ? msg().menu.noSongs : msg().menu.loadingSongs;
+  return libraryLoaded ? messages().menu.noSongs : messages().menu.loadingSongs;
 }
 
 function renderSongList(): void {
-  $('songCount').textContent = library.length ? msg().menu.songCount(library.length) : '';
+  $('songCount').textContent = library.length ? messages().menu.songCount(library.length) : '';
   if (!library.length) {
     $('songList').innerHTML = `<div class="song-empty">${emptyListText()}</div>`;
     return;
@@ -282,8 +282,8 @@ function songMeta(loaded: ChartSong | null, error: Error | null): string {
     return errorText(error);
   }
   return loaded
-    ? `${msg().instrument[loaded.instrument.key]} · ${formatDuration(loaded.length)} · ${Math.round(loaded.bpm)} BPM`
-    : msg().menu.loadingChart;
+    ? `${messages().instrument[loaded.instrument.key]} · ${formatDuration(loaded.length)} · ${Math.round(loaded.bpm)} BPM`
+    : messages().menu.loadingChart;
 }
 
 /** Recorde da dificuldade, ou por que ela não pode ser jogada (com a explicação em `title`). */
@@ -292,10 +292,10 @@ function difficultyNote(loaded: ChartSong | null, difficulty: DifficultyKey): { 
     return { note: '', title: '' };
   }
   if (loaded.incomplete.includes(difficulty)) {
-    return { note: msg().menu.unfinished, title: msg().menu.unfinishedTitle };
+    return { note: messages().menu.unfinished, title: messages().menu.unfinishedTitle };
   }
   if (!loaded.hasDifficulty(difficulty)) {
-    return { note: msg().menu.missing, title: msg().menu.missingTitle };
+    return { note: messages().menu.missing, title: messages().menu.missingTitle };
   }
   const best = getBest(loaded.id, difficulty);
   return { note: best ? `★ ${formatNumber(best)}` : '', title: '' };
@@ -304,12 +304,12 @@ function difficultyNote(loaded: ChartSong | null, difficulty: DifficultyKey): { 
 /** Por que ainda não dá para jogar a música; vazio se dá. */
 function playHint(libraryEntry: LibraryEntry, loaded: ChartSong | null, error: Error | null): string {
   if (libraryEntry.error) {
-    return msg().menu.fixSong;
+    return messages().menu.fixSong;
   }
   if (error) {
-    return msg().menu.chartUnreadable;
+    return messages().menu.chartUnreadable;
   }
-  return loaded ? '' : msg().menu.loadingChart;
+  return loaded ? '' : messages().menu.loadingChart;
 }
 
 function renderDiffPage(): void {
@@ -324,7 +324,7 @@ function renderDiffPage(): void {
   const error = cached instanceof Error ? cached : null;
   // criador das notas: do songs.json ou, com o chart carregado, do próprio chart
   const charter = (loaded?.charter || (isPlayable(entry) && entry.charter) || '').trim();
-  $('heroCharter').textContent = charter ? msg().menu.charter(charter) : '';
+  $('heroCharter').textContent = charter ? messages().menu.charter(charter) : '';
   $('heroCharter').hidden = !charter || !!error;
   $('heroMeta').textContent = songMeta(loaded, error);
   $('heroMeta').classList.toggle('bad', !!error);
@@ -335,7 +335,7 @@ function renderDiffPage(): void {
     const has = !!loaded && loaded.hasDifficulty(difficulty);
     button.disabled = !has;
     button.classList.toggle('selected', has && difficulty === selectedDifficulty);
-    find(button, '.diff-lanes').textContent = msg().menu.lanes(has ? loaded.buildChart(difficulty).lanes : DIFFICULTIES[difficulty].lanes);
+    find(button, '.diff-lanes').textContent = messages().menu.lanes(has ? loaded.buildChart(difficulty).lanes : DIFFICULTIES[difficulty].lanes);
     const { note, title } = difficultyNote(loaded, difficulty);
     find(button, '.diff-best').textContent = note;
     button.title = title;
@@ -451,7 +451,7 @@ function startGame(): void {
     if (game.clock !== clock) {
       return;
     } // partida já foi trocada
-    toast(error instanceof UserError ? errorText(error) : msg().errors.videoFailed, 6000);
+    toast(error instanceof UserError ? errorText(error) : messages().errors.videoFailed, 6000);
     toMenu();
   };
   const clock = new VideoClock(video, { leadIn: LEAD_IN, onError });
@@ -536,7 +536,7 @@ function renderLanguages(): void {
       .join('');
   }
   for (const button of root.querySelectorAll('button')) {
-    const selected = button.dataset.lang === getLang();
+    const selected = button.dataset.lang === getLanguage();
     button.classList.toggle('selected', selected);
     button.setAttribute('aria-pressed', String(selected));
   }
@@ -544,12 +544,12 @@ function renderLanguages(): void {
 
 $('langs').addEventListener('click', (event) => {
   const language = (event.target as Element).closest('button')?.dataset.lang;
-  if (!isLang(language)) {
+  if (!isLanguageCode(language)) {
     return;
   }
   settings.lang = language;
   saveSettings();
-  setLang(language);
+  setLanguage(language);
   // redesenha tudo o que é montado por código
   renderLanguages();
   refreshMenu();
@@ -658,7 +658,7 @@ const gamepad = new GamepadInput({
   },
   onChange: (pad) => {
     controls.renderPad();
-    toast(pad ? msg().controls.padConnected(padName(pad)) : msg().controls.padDisconnected);
+    toast(pad ? messages().controls.padConnected(padName(pad)) : messages().controls.padDisconnected);
   },
 });
 

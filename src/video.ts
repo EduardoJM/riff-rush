@@ -1,7 +1,7 @@
 // Player do YouTube exibido acima da pista. É a fonte da música e do relógio
 // do jogo: o tempo das notas é derivado do tempo do vídeo.
 
-import { msg, UserError } from './i18n/index.ts';
+import { messages, UserError } from './i18n/index.ts';
 import type { Rect } from './utils/math/rect.ts';
 import { loadApi, parseYouTubeId, YouTubeState } from './integrations/youtube.ts';
 
@@ -138,7 +138,7 @@ export class VideoPlayer {
       this._checkRun(run);
       this.discardPlayer();
     }
-    throw new UserError(() => msg().errors.videoNotLoaded);
+    throw new UserError(() => messages().errors.videoNotLoaded);
   }
 
   /** O player não tem vídeo nenhum para mostrar: falhou ao carregar ou deu erro. */
@@ -205,7 +205,7 @@ export class VideoPlayer {
       throw new Error('Elemento .yt-target não encontrado');
     }
     return new Promise<YT.Player>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new UserError(() => msg().errors.youtubeSilent)), CREATE_TIMEOUT);
+      const timer = setTimeout(() => reject(new UserError(() => messages().errors.youtubeSilent)), CREATE_TIMEOUT);
       const p: YT.Player = new YT.Player(target, {
         width: '100%',
         height: '100%',
@@ -229,8 +229,8 @@ export class VideoPlayer {
             const code: number = e.data;
             this.fatal = FATAL_ERRORS.includes(code);
             this.error = new UserError(() => code === 101 || code === 150
-              ? msg().errors.videoNotEmbeddable
-              : msg().errors.videoFailed);
+              ? messages().errors.videoNotEmbeddable
+              : messages().errors.videoFailed);
           },
         },
       });
