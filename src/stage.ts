@@ -926,7 +926,7 @@ export class Stage {
     g.translate(shakeOffset.x, shakeOffset.y + pulse * 1.5);
 
     const frame: ConcertFrame = {
-      W: this.W, H: this.H, cx: this.cx, hy: this.hy,
+      width: this.W, height: this.H, centerX: this.cx, horizonY: this.hy,
       time: this.time, pulse, energyMix: this.energyMix, energyRgb: ENERGY_RGB,
     };
     this._drawSky();
