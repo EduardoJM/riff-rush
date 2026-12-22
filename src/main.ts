@@ -286,7 +286,7 @@ function phoneOut(then: () => void): void {
 function goHome(): void {
   show('home');
   stage.build(DEMO_LANES);
-  demo.start(idleT);
+  demo.start(idleTime);
   $('homePlay').focus({ preventScroll: true });
 }
 
@@ -1322,8 +1322,24 @@ document.addEventListener('visibilitychange', () => {
 // ------------------------------------------------------------------ loop
 
 // Pista rolando no menu (modo "vitrine")
-const idleBeats: Beat[] = Array.from({ length: 4000 }, (_, i) => ({ time: i * 0.5, strong: i % 4 === 0 }));
-let idleT = 0;
+const MENU_BEAT_SECONDS = 0.5;
+const MENU_BEATS_BEHIND = 8;  // batidas antes do tempo atual (o pulso usa a última que passou)
+const MENU_BEATS_AHEAD = 32;  // batidas à frente: mais do que a pista mostra
+let menuBeats: Beat[] = [];
+let menuBeatsFrom = Number.NaN;
+/** Batidas em volta do tempo `time`, geradas a partir dele: a pista do menu nunca fica sem linhas. */
+function menuBeatsAround(time: number): Beat[] {
+  const from = Math.floor(time / MENU_BEAT_SECONDS) - MENU_BEATS_BEHIND;
+  if (from !== menuBeatsFrom) {
+    menuBeatsFrom = from;
+    menuBeats = Array.from({ length: MENU_BEATS_BEHIND + MENU_BEATS_AHEAD }, (_, i) => {
+      const index = from + i;
+      return { time: index * MENU_BEAT_SECONDS, strong: index % 4 === 0 };
+    });
+  }
+  return menuBeats;
+}
+let idleTime = 0;
 let last = performance.now();
 
 function frame(now: number): void {
@@ -1336,13 +1352,16 @@ function frame(now: number): void {
     }
     stage.render(dt, game.view());
   } else {
-    idleT += dt;
+    idleTime += dt;
     const home = isHome();
     if (home) {
-      demo.update(idleT, dt);
+      demo.update(idleTime, dt);
       renderHomeHud();
     }
-    stage.render(dt, home ? { t: idleT, speed: 8, beats: idleBeats, ...demo.state } : { t: idleT, speed: 8, notes: [], beats: idleBeats, mult: 1, energyActive: false });
+    const beats = menuBeatsAround(idleTime);
+    stage.render(dt, home
+      ? { t: idleTime, speed: 8, beats, ...demo.state }
+      : { t: idleTime, speed: 8, notes: [], beats, mult: 1, energyActive: false });
   }
   requestAnimationFrame(frame);
 }
