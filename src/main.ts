@@ -486,10 +486,10 @@ function toMenu(): void {
 
 function showResults(result: GameResult): void {
   leaveGame();
-  const previousBest = getBest(result.songId, result.diffKey);
+  const previousBest = getBest(result.songId, result.difficulty);
   const record = result.score > previousBest;
   if (record) {
-    saveBest(result.songId, result.diffKey, result.score);
+    saveBest(result.songId, result.difficulty, result.score);
   }
   renderResults(result, { entry, title: song?.title ?? '', previousBest, record });
   show('menu');
@@ -691,8 +691,8 @@ function frame(now: number): void {
     }
     const beats = menuBeatsAround(idleTime);
     stage.render(deltaSeconds, home
-      ? { t: idleTime, speed: 8, beats, ...demo.state }
-      : { t: idleTime, speed: 8, notes: [], beats, multiplier: 1, energyActive: false });
+      ? { time: idleTime, speed: 8, beats, ...demo.state }
+      : { time: idleTime, speed: 8, notes: [], beats, multiplier: 1, energyActive: false });
   }
   requestAnimationFrame(frame);
 }

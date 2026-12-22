@@ -22,7 +22,7 @@ const hueOf = (name: string): number => [...name].reduce((hue, character) => (hu
 export function renderResults(result: GameResult, { entry, title, previousBest, record }: ResultsPageInfo): void {
   fillCover($('resCover'), entry);
   $('resTitle').textContent = title;
-  $('resMeta').textContent = [entry?.artist, messages().html[result.diffKey]].filter(Boolean).join(' · ');
+  $('resMeta').textContent = [entry?.artist, messages().html[result.difficulty]].filter(Boolean).join(' · ');
   $('resAcc').textContent = formatAccuracy(result);
   $('resStars').innerHTML = '★'.repeat(result.stars) + '<span>' + '★'.repeat(5 - result.stars) + '</span>';
   $('resScore').textContent = formatNumber(result.score);

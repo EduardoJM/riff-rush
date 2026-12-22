@@ -15,7 +15,7 @@ export type StageNote = Pick<GameNote, 'time' | 'end' | 'duration' | 'lane' | 'o
 /** Dados de um frame. */
 export interface StageView {
   /** tempo da música (s) */
-  t: number;
+  time: number;
   speed: number;
   notes: StageNote[];
   beats: Beat[];
@@ -595,12 +595,12 @@ export class Stage {
     // linhas das batidas
     const beats = v.beats || [];
     const ahead = dFar / v.speed;
-    for (let i = lowerBound(beats, v.t - this.near / v.speed); i < beats.length; i++) {
+    for (let i = lowerBound(beats, v.time - this.near / v.speed); i < beats.length; i++) {
       const bt = beats[i];
-      if (bt.time - v.t > ahead) {
+      if (bt.time - v.time > ahead) {
         break;
       }
-      const d = (bt.time - v.t) * v.speed;
+      const d = (bt.time - v.time) * v.speed;
       const p0 = this.proj(-half + 0.05, d), p1 = this.proj(half - 0.05, d);
       g.strokeStyle = bt.strong ? `rgba(159,143,224,${this.fog(d)})` : `rgba(79,63,127,${this.fog(d)})`;
       g.lineWidth = Math.max(1, (bt.strong ? 0.08 : 0.05) * this.P * p0.s);
@@ -708,7 +708,7 @@ export class Stage {
     if (!notes.length) {
       return;
     }
-    const { t, speed } = v;
+    const { time: t, speed } = v;
     const ahead = (HW_LEN - HW_NEAR - 4) / speed;
     const visible: StageNote[] = [];
     for (let i = lowerBound(notes, t - 3.5); i < notes.length; i++) {
@@ -904,7 +904,7 @@ export class Stage {
   render(dt: number, v: StageView): void {
     this.time += dt;
     const g = this.ctx;
-    const dist = v.t * v.speed;
+    const dist = v.time * v.speed;
     // a pista desliza e muda de tamanho ao entrar/sair da tela inicial
     const target = this._target();
     const ease = Math.min(1, dt * 7);
@@ -915,11 +915,11 @@ export class Stage {
     // pulso na batida
     let lastBeat = -Infinity;
     const beats = v.beats || [];
-    const bi = lowerBound(beats, v.t + 1e-6);
+    const bi = lowerBound(beats, v.time + 1e-6);
     if (bi > 0) {
       lastBeat = beats[bi - 1].time;
     }
-    const pulse = Math.exp(-Math.max(0, v.t - lastBeat) * 7);
+    const pulse = Math.exp(-Math.max(0, v.time - lastBeat) * 7);
 
     const shakeOffset = this.trackShake.update(dt, this.P);
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);

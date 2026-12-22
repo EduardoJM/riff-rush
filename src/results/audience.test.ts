@@ -5,7 +5,7 @@ import { audienceComments, formatAccuracy } from './audience.ts';
 
 const RESULT: GameResult = {
   score: 12000, accuracy: 0.925, stars: 4, maxCombo: 120, total: 200,
-  perfect: 150, good: 35, miss: 15, songId: 'lib:x.chart', diffKey: 'expert',
+  perfect: 150, good: 35, miss: 15, songId: 'lib:x.chart', difficulty: 'expert',
 };
 
 afterEach(() => {
