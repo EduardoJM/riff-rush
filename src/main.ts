@@ -62,12 +62,25 @@ interface Settings {
 }
 
 const SETTINGS_KEY = 'riffrush.settings';
-const stored = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') as Record<string, unknown>;
+/** Configurações salvas; vazio se não houver ou se o JSON estiver estragado. */
+function readStoredSettings(): Record<string, unknown> {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {};
+  } catch (error) {
+    console.warn('configurações salvas inválidas; usando as padrão', error);
+    return {};
+  }
+}
+const stored = readStoredSettings();
 // opções de versões antigas que não existem mais
 for (const k of ['videos', 'speedMul', 'offset', 'volume']) {
   delete stored[k];
 }
 const settings = { difficulty: 'expert', ...stored } as unknown as Settings;
+if (!Object.hasOwn(DIFFICULTIES, settings.difficulty)) {
+  settings.difficulty = 'expert';
+}
 const validKeys = (k: unknown): k is KeyBinding[] =>
   Array.isArray(k) && k.length === DEFAULT_KEYS.length &&
   k.every((x: Partial<KeyBinding> | null) => x && typeof x.code === 'string' && typeof x.label === 'string') &&
