@@ -64,3 +64,47 @@ describe('Game.pause', () => {
     expect(engine.stopApplause).toHaveBeenCalled();
   });
 });
+
+describe('nota longa durante a pausa', () => {
+  // nota longa na pista 0, de 1 s a 3 s, e uma nota curta na pista 1 em 1,875 s
+  const LONG_NOTE = '384 = N 0 768\n720 = N 1 0';
+
+  /** Acerta a nota longa e pausa no meio dela (em 1,5 s). */
+  function pauseInTheMiddle(): ReturnType<typeof startGame> {
+    const started = startGame(LONG_NOTE);
+    started.clock.songTime = 1;
+    started.game.update(0.016);
+    started.game.press(0);
+    started.clock.songTime = 1.5;
+    started.game.update(0.016);
+    started.game.pause();
+    started.game.resume();
+    return started;
+  }
+
+  it('continua depois da pausa se o jogador apertar a pista de novo', () => {
+    const { game, clock } = pauseInTheMiddle();
+    clock.songTime = 1.7;
+    game.update(0.016);
+    expect(game.notes[0].holding).toBe(true);
+    game.press(0);
+    clock.songTime = 3;
+    game.update(0.016);
+    expect(game.notes[0].releaseTime).toBe(3); // completa
+  });
+
+  it('apertar de novo não conta como erro, mesmo com outra nota perto', () => {
+    const { game, clock, engine } = pauseInTheMiddle();
+    clock.songTime = 1.8; // a nota curta de 1,875 s está dentro da janela de acerto
+    game.press(0);
+    expect(engine.playMiss).not.toHaveBeenCalled();
+  });
+
+  it('termina se o jogador não apertar a pista de novo', () => {
+    const { game, clock } = pauseInTheMiddle();
+    clock.songTime = 2;
+    game.update(0.016);
+    expect(game.notes[0].holding).toBe(false);
+    expect(game.notes[0].releaseTime).toBe(2);
+  });
+});
