@@ -12,45 +12,45 @@ declare global {
 
 /** Aplausos tocando agora (para poder cortar). */
 interface ApplausePlayback {
-  src: AudioBufferSourceNode;
-  g: GainNode;
+  source: AudioBufferSourceNode;
+  gain: GainNode;
 }
 
 /** Nós do efeito de energia ativo. */
-interface EnergyFx {
-  out: GainNode;
+interface EnergyEffect {
+  output: GainNode;
   sources: AudioScheduledSourceNode[];
 }
 
 export class AudioEngine {
   /** criado no primeiro ensure() (o navegador exige um gesto do usuário) */
-  ctx: AudioContext | null = null;
-  /** volume geral dos efeitos; existe sempre que ctx existe */
-  private sfx: GainNode | null = null;
+  context: AudioContext | null = null;
+  /** volume geral dos efeitos; existe sempre que context existe */
+  private effectsGain: GainNode | null = null;
   private _noise: AudioBuffer | null = null;
   private _longNoise: AudioBuffer | null = null;
   private _crackle: AudioBuffer | null = null;
   /** null se o arquivo não carregou */
-  private _applauseBuf: Promise<AudioBuffer | null> | null = null;
-  private _applauseNow: ApplausePlayback | null = null;
-  private _energyFx: EnergyFx | null = null;
+  private _applauseBuffer: Promise<AudioBuffer | null> | null = null;
+  private _applausePlaying: ApplausePlayback | null = null;
+  private _energyEffect: EnergyEffect | null = null;
 
   ensure(): AudioContext {
-    if (!this.ctx) {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      const ctx = new Ctx({ latencyHint: 'interactive' });
-      const sfx = ctx.createGain();
-      sfx.gain.value = 0.25;
-      sfx.connect(ctx.destination);
-      this.ctx = ctx;
-      this.sfx = sfx;
+    if (!this.context) {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      const context = new AudioContextClass({ latencyHint: 'interactive' });
+      const effectsGain = context.createGain();
+      effectsGain.gain.value = 0.25;
+      effectsGain.connect(context.destination);
+      this.context = context;
+      this.effectsGain = effectsGain;
       // carrega os aplausos já agora, para estarem prontos no primeiro marco
-      this._loadApplause(ctx);
+      this._loadApplause(context);
     }
-    if (this.ctx.state === 'suspended') {
-      void this.ctx.resume();
+    if (this.context.state === 'suspended') {
+      void this.context.resume();
     }
-    return this.ctx;
+    return this.context;
   }
 
   /**
@@ -58,49 +58,49 @@ export class AudioEngine {
    * Estalo de ruído filtrado + ressonância curta da madeira.
    */
   playSticks(): void {
-    const { ctx, sfx } = this;
-    if (!ctx || !sfx) {
+    const { context, effectsGain } = this;
+    if (!context || !effectsGain) {
       return;
     }
-    const t = ctx.currentTime;
-    const out = ctx.createGain();
-    out.gain.value = 1.6;
-    out.connect(sfx);
+    const now = context.currentTime;
+    const output = context.createGain();
+    output.gain.value = 1.6;
+    output.connect(effectsGain);
 
     // estalo: rajada curta de ruído em banda alta
     if (!this._noise) {
-      const len = Math.floor(ctx.sampleRate * 0.05);
-      this._noise = ctx.createBuffer(1, len, ctx.sampleRate);
-      const d = this._noise.getChannelData(0);
-      for (let i = 0; i < len; i++) {
-        d[i] = Math.random() * 2 - 1;
+      const length = Math.floor(context.sampleRate * 0.05);
+      this._noise = context.createBuffer(1, length, context.sampleRate);
+      const samples = this._noise.getChannelData(0);
+      for (let i = 0; i < length; i++) {
+        samples[i] = Math.random() * 2 - 1;
       }
     }
-    const n = ctx.createBufferSource();
-    n.buffer = this._noise;
-    const bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.value = 3200;
-    bp.Q.value = 1.2;
-    const ng = ctx.createGain();
-    ng.gain.setValueAtTime(0.9, t);
-    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.03);
-    n.connect(bp).connect(ng).connect(out);
-    n.start(t);
-    n.stop(t + 0.05);
+    const burst = context.createBufferSource();
+    burst.buffer = this._noise;
+    const bandpass = context.createBiquadFilter();
+    bandpass.type = 'bandpass';
+    bandpass.frequency.value = 3200;
+    bandpass.Q.value = 1.2;
+    const burstGain = context.createGain();
+    burstGain.gain.setValueAtTime(0.9, now);
+    burstGain.gain.exponentialRampToValueAtTime(0.001, now + 0.03);
+    burst.connect(bandpass).connect(burstGain).connect(output);
+    burst.start(now);
+    burst.stop(now + 0.05);
 
     // corpo: dois modos inarmônicos da madeira, decaindo rápido
-    for (const [freq, amp, decay] of [[1850, 0.5, 0.06], [2780, 0.3, 0.04]]) {
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      o.type = 'sine';
-      o.frequency.setValueAtTime(freq * 1.04, t);
-      o.frequency.exponentialRampToValueAtTime(freq, t + 0.02);
-      g.gain.setValueAtTime(amp, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + decay);
-      o.connect(g).connect(out);
-      o.start(t);
-      o.stop(t + decay + 0.01);
+    for (const [frequency, amplitude, decay] of [[1850, 0.5, 0.06], [2780, 0.3, 0.04]]) {
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = 'sine';
+      oscillator.frequency.setValueAtTime(frequency * 1.04, now);
+      oscillator.frequency.exponentialRampToValueAtTime(frequency, now + 0.02);
+      gain.gain.setValueAtTime(amplitude, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + decay);
+      oscillator.connect(gain).connect(output);
+      oscillator.start(now);
+      oscillator.stop(now + decay + 0.01);
     }
   }
 
@@ -110,70 +110,70 @@ export class AudioEngine {
    * @param duration duração da subida (s); a batida cai no fim
    */
   playRise(duration: number): void {
-    const { ctx, sfx } = this;
-    if (!ctx || !sfx) {
+    const { context, effectsGain } = this;
+    if (!context || !effectsGain) {
       return;
     }
-    const t = ctx.currentTime;
-    const end = t + duration;
-    const out = ctx.createGain();
-    out.gain.value = 1.2;
-    out.connect(sfx);
+    const now = context.currentTime;
+    const end = now + duration;
+    const output = context.createGain();
+    output.gain.value = 1.2;
+    output.connect(effectsGain);
 
     // whoosh: ruído em banda que vai do grave ao agudo, crescendo até o fim
-    const bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.Q.value = 1.4;
-    bp.frequency.setValueAtTime(250, t);
-    bp.frequency.exponentialRampToValueAtTime(2600, end);
-    const whoosh = ctx.createGain();
-    whoosh.gain.setValueAtTime(0.001, t);
+    const bandpass = context.createBiquadFilter();
+    bandpass.type = 'bandpass';
+    bandpass.Q.value = 1.4;
+    bandpass.frequency.setValueAtTime(250, now);
+    bandpass.frequency.exponentialRampToValueAtTime(2600, end);
+    const whoosh = context.createGain();
+    whoosh.gain.setValueAtTime(0.001, now);
     whoosh.gain.exponentialRampToValueAtTime(0.9, end - 0.05);
     whoosh.gain.exponentialRampToValueAtTime(0.001, end + 0.25);
-    const noise = ctx.createBufferSource();
-    noise.buffer = this._whiteNoise(ctx);
-    noise.connect(bp).connect(whoosh).connect(out);
-    noise.start(t, Math.random() * 0.2);
+    const noise = context.createBufferSource();
+    noise.buffer = this._whiteNoise(context);
+    noise.connect(bandpass).connect(whoosh).connect(output);
+    noise.start(now, Math.random() * 0.2);
     noise.stop(end + 0.3);
 
     // motor: dente de serra grave abafado, subindo junto com a pista
-    const motor = ctx.createOscillator();
+    const motor = context.createOscillator();
     motor.type = 'sawtooth';
-    motor.frequency.setValueAtTime(55, t);
+    motor.frequency.setValueAtTime(55, now);
     motor.frequency.exponentialRampToValueAtTime(140, end);
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = 400;
-    const motorGain = ctx.createGain();
-    motorGain.gain.setValueAtTime(0.001, t);
-    motorGain.gain.exponentialRampToValueAtTime(0.35, t + 0.15);
+    const lowpass = context.createBiquadFilter();
+    lowpass.type = 'lowpass';
+    lowpass.frequency.value = 400;
+    const motorGain = context.createGain();
+    motorGain.gain.setValueAtTime(0.001, now);
+    motorGain.gain.exponentialRampToValueAtTime(0.35, now + 0.15);
     motorGain.gain.setValueAtTime(0.35, end - 0.05);
     motorGain.gain.exponentialRampToValueAtTime(0.001, end + 0.08);
-    motor.connect(lp).connect(motorGain).connect(out);
-    motor.start(t);
+    motor.connect(lowpass).connect(motorGain).connect(output);
+    motor.start(now);
     motor.stop(end + 0.1);
 
     // batida: tom grave caindo, quando a pista chega no lugar
-    const thud = ctx.createOscillator();
+    const thud = context.createOscillator();
     thud.type = 'sine';
     thud.frequency.setValueAtTime(150, end);
     thud.frequency.exponentialRampToValueAtTime(45, end + 0.2);
-    const thudGain = ctx.createGain();
+    const thudGain = context.createGain();
     thudGain.gain.setValueAtTime(1.2, end);
     thudGain.gain.exponentialRampToValueAtTime(0.001, end + 0.3);
-    thud.connect(thudGain).connect(out);
+    thud.connect(thudGain).connect(output);
     thud.start(end);
     thud.stop(end + 0.32);
   }
 
   /** Carrega public/effects/applause.mp3 (uma vez). */
-  private _loadApplause(ctx: AudioContext): void {
+  private _loadApplause(context: AudioContext): void {
     const base = import.meta.env?.BASE_URL ?? '/';
-    this._applauseBuf = fetch(base + 'effects/applause.mp3')
-      .then((r) => r.arrayBuffer())
-      .then((data) => ctx.decodeAudioData(data))
-      .catch((e: unknown) => {
-        console.warn('não foi possível carregar os aplausos', e);
+    this._applauseBuffer = fetch(base + 'effects/applause.mp3')
+      .then((response) => response.arrayBuffer())
+      .then((data) => context.decodeAudioData(data))
+      .catch((error: unknown) => {
+        console.warn('não foi possível carregar os aplausos', error);
         return null;
       });
   }
@@ -184,60 +184,60 @@ export class AudioEngine {
    * (0 se o arquivo não carregou).
    */
   async playApplause(level = 0): Promise<number> {
-    const { ctx, sfx } = this;
-    if (!ctx || !sfx || !this._applauseBuf) {
+    const { context, effectsGain } = this;
+    if (!context || !effectsGain || !this._applauseBuffer) {
       return 0;
     }
-    const buf = await this._applauseBuf;
-    if (!buf) {
+    const buffer = await this._applauseBuffer;
+    if (!buffer) {
       return 0;
     }
-    const lv = Math.min(level, 4);
-    const t = ctx.currentTime;
-    const vol = APPLAUSE_VOLUME * (1 + lv * 0.25);           // mais alto a cada marco
-    const len = Math.min(buf.duration, 2.5 + lv);            // e mais longo
-    const fade = Math.min(1.2, len * 0.4);
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(vol, t + 0.08);
-    g.gain.setValueAtTime(vol, t + len - fade);
-    g.gain.linearRampToValueAtTime(0, t + len);
-    src.connect(g).connect(sfx);
-    src.start(t);
-    src.stop(t + len + 0.05);
-    this._applauseNow = { src, g };
-    src.onended = () => {
-      if (this._applauseNow?.src === src) {
-        this._applauseNow = null;
+    const cappedLevel = Math.min(level, 4);
+    const now = context.currentTime;
+    const volume = APPLAUSE_VOLUME * (1 + cappedLevel * 0.25);  // mais alto a cada marco
+    const duration = Math.min(buffer.duration, 2.5 + cappedLevel);  // e mais longo
+    const fade = Math.min(1.2, duration * 0.4);
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(volume, now + 0.08);
+    gain.gain.setValueAtTime(volume, now + duration - fade);
+    gain.gain.linearRampToValueAtTime(0, now + duration);
+    source.connect(gain).connect(effectsGain);
+    source.start(now);
+    source.stop(now + duration + 0.05);
+    this._applausePlaying = { source, gain };
+    source.onended = () => {
+      if (this._applausePlaying?.source === source) {
+        this._applausePlaying = null;
       }
     };
-    return len;
+    return duration;
   }
 
   /** Corta os aplausos que estiverem tocando (com um fade curto). */
   stopApplause(): void {
-    const a = this._applauseNow;
-    if (!a || !this.ctx) {
+    const playing = this._applausePlaying;
+    if (!playing || !this.context) {
       return;
     }
-    const t = this.ctx.currentTime;
-    a.g.gain.cancelScheduledValues(t);
-    a.g.gain.setValueAtTime(a.g.gain.value, t);
-    a.g.gain.linearRampToValueAtTime(0, t + 0.15);
-    a.src.stop(t + 0.2);
-    this._applauseNow = null;
+    const now = this.context.currentTime;
+    playing.gain.gain.cancelScheduledValues(now);
+    playing.gain.gain.setValueAtTime(playing.gain.gain.value, now);
+    playing.gain.gain.linearRampToValueAtTime(0, now + 0.15);
+    playing.source.stop(now + 0.2);
+    this._applausePlaying = null;
   }
 
   /** Buffer de ruído branco reaproveitado pelos efeitos (1,5 s). */
-  private _whiteNoise(ctx: AudioContext): AudioBuffer {
+  private _whiteNoise(context: AudioContext): AudioBuffer {
     if (!this._longNoise) {
-      const len = Math.floor(ctx.sampleRate * 1.5);
-      this._longNoise = ctx.createBuffer(1, len, ctx.sampleRate);
-      const d = this._longNoise.getChannelData(0);
-      for (let i = 0; i < len; i++) {
-        d[i] = Math.random() * 2 - 1;
+      const length = Math.floor(context.sampleRate * 1.5);
+      this._longNoise = context.createBuffer(1, length, context.sampleRate);
+      const samples = this._longNoise.getChannelData(0);
+      for (let i = 0; i < length; i++) {
+        samples[i] = Math.random() * 2 - 1;
       }
     }
     return this._longNoise;
@@ -248,86 +248,86 @@ export class AudioEngine {
    * estrondo grave curto. Curto o bastante para não brigar com a música.
    */
   playThunder(): void {
-    const { ctx, sfx } = this;
-    if (!ctx || !sfx) {
+    const { context, effectsGain } = this;
+    if (!context || !effectsGain) {
       return;
     }
-    const t = ctx.currentTime;
-    const noise = this._whiteNoise(ctx);
-    const out = ctx.createGain();
-    out.gain.value = 1.4;
-    out.connect(sfx);
+    const now = context.currentTime;
+    const noise = this._whiteNoise(context);
+    const output = context.createGain();
+    output.gain.value = 1.4;
+    output.connect(effectsGain);
 
     // estalo: 3–5 rajadas agudas bem curtas, como o raio tremulando
-    const hp = ctx.createBiquadFilter();
-    hp.type = 'highpass';
-    hp.frequency.value = 1800;
-    const crack = ctx.createGain();
-    crack.gain.setValueAtTime(0, t);
-    let at = t;
-    const n = 3 + Math.floor(Math.random() * 3);
-    for (let i = 0; i < n; i++) {
-      const peak = (i === 0 ? 1 : 0.4 + Math.random() * 0.5) * (1 - i / (n + 1));
-      crack.gain.setValueAtTime(peak, at);
-      crack.gain.exponentialRampToValueAtTime(0.001, at + 0.035);
-      at += 0.04 + Math.random() * 0.05;
+    const highpass = context.createBiquadFilter();
+    highpass.type = 'highpass';
+    highpass.frequency.value = 1800;
+    const crack = context.createGain();
+    crack.gain.setValueAtTime(0, now);
+    let burstTime = now;
+    const bursts = 3 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < bursts; i++) {
+      const peak = (i === 0 ? 1 : 0.4 + Math.random() * 0.5) * (1 - i / (bursts + 1));
+      crack.gain.setValueAtTime(peak, burstTime);
+      crack.gain.exponentialRampToValueAtTime(0.001, burstTime + 0.035);
+      burstTime += 0.04 + Math.random() * 0.05;
     }
-    const cs = ctx.createBufferSource();
-    cs.buffer = noise;
-    cs.connect(hp).connect(crack).connect(out);
-    cs.start(t, Math.random() * 0.5);
-    cs.stop(at + 0.05);
+    const crackSource = context.createBufferSource();
+    crackSource.buffer = noise;
+    crackSource.connect(highpass).connect(crack).connect(output);
+    crackSource.start(now, Math.random() * 0.5);
+    crackSource.stop(burstTime + 0.05);
 
     // estalo tonal: um "zap" descendente
-    const o = ctx.createOscillator();
-    const og = ctx.createGain();
-    o.type = 'square';
-    o.frequency.setValueAtTime(2400, t);
-    o.frequency.exponentialRampToValueAtTime(180, t + 0.12);
-    og.gain.setValueAtTime(0.18, t);
-    og.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
-    o.connect(og).connect(out);
-    o.start(t);
-    o.stop(t + 0.13);
+    const zap = context.createOscillator();
+    const zapGain = context.createGain();
+    zap.type = 'square';
+    zap.frequency.setValueAtTime(2400, now);
+    zap.frequency.exponentialRampToValueAtTime(180, now + 0.12);
+    zapGain.gain.setValueAtTime(0.18, now);
+    zapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    zap.connect(zapGain).connect(output);
+    zap.start(now);
+    zap.stop(now + 0.13);
 
     // estrondo: ruído grave, sobe rápido e some em ~1 s
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(900, t);
-    lp.frequency.exponentialRampToValueAtTime(120, t + 1);
-    const rumble = ctx.createGain();
-    rumble.gain.setValueAtTime(0.001, t);
-    rumble.gain.exponentialRampToValueAtTime(1.3, t + 0.04);
-    rumble.gain.exponentialRampToValueAtTime(0.001, t + 1.1);
-    const rs = ctx.createBufferSource();
-    rs.buffer = noise;
-    rs.connect(lp).connect(rumble).connect(out);
-    rs.start(t, Math.random() * 0.3);
-    rs.stop(t + 1.15);
+    const lowpass = context.createBiquadFilter();
+    lowpass.type = 'lowpass';
+    lowpass.frequency.setValueAtTime(900, now);
+    lowpass.frequency.exponentialRampToValueAtTime(120, now + 1);
+    const rumble = context.createGain();
+    rumble.gain.setValueAtTime(0.001, now);
+    rumble.gain.exponentialRampToValueAtTime(1.3, now + 0.04);
+    rumble.gain.exponentialRampToValueAtTime(0.001, now + 1.1);
+    const rumbleSource = context.createBufferSource();
+    rumbleSource.buffer = noise;
+    rumbleSource.connect(lowpass).connect(rumble).connect(output);
+    rumbleSource.start(now, Math.random() * 0.3);
+    rumbleSource.stop(now + 1.15);
   }
 
   /** Curva de saturação suave (tanh) para o WaveShaper. */
-  private _softClip(k: number): Float32Array<ArrayBuffer> {
-    const n = 1024, c = new Float32Array(n);
-    for (let i = 0; i < n; i++) {
-      const x = (i / (n - 1)) * 2 - 1;
-      c[i] = Math.tanh(k * x) / Math.tanh(k);
+  private _softClip(drive: number): Float32Array<ArrayBuffer> {
+    const size = 1024, curve = new Float32Array(size);
+    for (let i = 0; i < size; i++) {
+      const x = (i / (size - 1)) * 2 - 1;
+      curve[i] = Math.tanh(drive * x) / Math.tanh(drive);
     }
-    return c;
+    return curve;
   }
 
   /** Buffer de estalos esparsos (amplificador "fritando"), em loop. */
-  private _crackleBuffer(ctx: AudioContext): AudioBuffer {
+  private _crackleBuffer(context: AudioContext): AudioBuffer {
     if (!this._crackle) {
-      const len = Math.floor(ctx.sampleRate * 2);
-      this._crackle = ctx.createBuffer(1, len, ctx.sampleRate);
-      const d = this._crackle.getChannelData(0);
-      for (let i = 0; i < len; i++) {
+      const length = Math.floor(context.sampleRate * 2);
+      this._crackle = context.createBuffer(1, length, context.sampleRate);
+      const samples = this._crackle.getChannelData(0);
+      for (let i = 0; i < length; i++) {
         if (Math.random() < 0.0006) {
-          const amp = (0.3 + Math.random() * 0.7) * (Math.random() < 0.5 ? -1 : 1);
-          const w = 20 + Math.floor(Math.random() * 60);
-          for (let j = 0; j < w && i + j < len; j++) {
-            d[i + j] += amp * Math.exp(-j / (w * 0.25)) * (Math.random() * 2 - 1);
+          const amplitude = (0.3 + Math.random() * 0.7) * (Math.random() < 0.5 ? -1 : 1);
+          const width = 20 + Math.floor(Math.random() * 60);
+          for (let j = 0; j < width && i + j < length; j++) {
+            samples[i + j] += amplitude * Math.exp(-j / (width * 0.25)) * (Math.random() * 2 - 1);
           }
         }
       }
@@ -340,99 +340,99 @@ export class AudioEngine {
    * saturado + chiado de fuzz + estalos. Não tem nota definida, para não
    * desafinar com a música. Chamar a cada quadro é seguro (só age na troca).
    */
-  setEnergyFx(on: boolean): void {
-    const { ctx, sfx } = this;
-    const fx = this._energyFx;
-    if (!ctx || !sfx || on === !!fx) {
+  setEnergyEffect(enabled: boolean): void {
+    const { context, effectsGain } = this;
+    const effect = this._energyEffect;
+    if (!context || !effectsGain || enabled === !!effect) {
       return;
     }
-    const t = ctx.currentTime;
+    const now = context.currentTime;
 
-    if (fx) {
+    if (effect) {
       // desligando
-      this._energyFx = null;
-      fx.out.gain.cancelScheduledValues(t);
-      fx.out.gain.setValueAtTime(fx.out.gain.value, t);
-      fx.out.gain.linearRampToValueAtTime(0, t + 0.4);
-      for (const src of fx.sources) {
-        src.stop(t + 0.45);
+      this._energyEffect = null;
+      effect.output.gain.cancelScheduledValues(now);
+      effect.output.gain.setValueAtTime(effect.output.gain.value, now);
+      effect.output.gain.linearRampToValueAtTime(0, now + 0.4);
+      for (const source of effect.sources) {
+        source.stop(now + 0.45);
       }
       return;
     }
 
-    const out = ctx.createGain();
-    out.gain.setValueAtTime(0, t);
-    out.gain.linearRampToValueAtTime(0.3, t + 0.25);
-    out.connect(sfx);
+    const output = context.createGain();
+    output.gain.setValueAtTime(0, now);
+    output.gain.linearRampToValueAtTime(0.3, now + 0.25);
+    output.connect(effectsGain);
 
-    const shaper = ctx.createWaveShaper();
+    const shaper = context.createWaveShaper();
     shaper.curve = this._softClip(5);
     shaper.oversample = '2x';
-    const tone = ctx.createBiquadFilter();   // tira o agudo áspero do clip
+    const tone = context.createBiquadFilter();   // tira o agudo áspero do clip
     tone.type = 'lowpass';
     tone.frequency.value = 1600;
     tone.Q.value = 0.8;
-    shaper.connect(tone).connect(out);
+    shaper.connect(tone).connect(output);
 
     // zumbido elétrico grave (60 Hz + harmônicos), saturado
-    const hum = ctx.createOscillator();
+    const hum = context.createOscillator();
     hum.type = 'sawtooth';
     hum.frequency.value = 60;
-    const humG = ctx.createGain();
-    humG.gain.value = 0.35;
-    hum.connect(humG).connect(shaper);
+    const humGain = context.createGain();
+    humGain.gain.value = 0.35;
+    hum.connect(humGain).connect(shaper);
 
     // chiado de fuzz: ruído em banda média, com o filtro "respirando" devagar
-    const fuzz = ctx.createBufferSource();
-    fuzz.buffer = this._whiteNoise(ctx);
+    const fuzz = context.createBufferSource();
+    fuzz.buffer = this._whiteNoise(context);
     fuzz.loop = true;
-    const bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.value = 1100;
-    bp.Q.value = 0.9;
-    const fuzzG = ctx.createGain();
-    fuzzG.gain.value = 0.22;
-    fuzz.connect(bp).connect(fuzzG).connect(shaper);
-    const lfo = ctx.createOscillator();
-    lfo.frequency.value = 0.35;
-    const lfoG = ctx.createGain();
-    lfoG.gain.value = 500;
-    lfo.connect(lfoG).connect(bp.frequency);
+    const bandpass = context.createBiquadFilter();
+    bandpass.type = 'bandpass';
+    bandpass.frequency.value = 1100;
+    bandpass.Q.value = 0.9;
+    const fuzzGain = context.createGain();
+    fuzzGain.gain.value = 0.22;
+    fuzz.connect(bandpass).connect(fuzzGain).connect(shaper);
+    const wobble = context.createOscillator();
+    wobble.frequency.value = 0.35;
+    const wobbleGain = context.createGain();
+    wobbleGain.gain.value = 500;
+    wobble.connect(wobbleGain).connect(bandpass.frequency);
 
     // estalos esparsos, também passando pela saturação
-    const crk = ctx.createBufferSource();
-    crk.buffer = this._crackleBuffer(ctx);
-    crk.loop = true;
-    const crkG = ctx.createGain();
-    crkG.gain.value = 0.7;
-    crk.connect(crkG).connect(shaper);
+    const crackle = context.createBufferSource();
+    crackle.buffer = this._crackleBuffer(context);
+    crackle.loop = true;
+    const crackleGain = context.createGain();
+    crackleGain.gain.value = 0.7;
+    crackle.connect(crackleGain).connect(shaper);
 
-    const sources = [hum, fuzz, lfo, crk];
-    for (const src of sources) {
-      src.start(t);
+    const sources = [hum, fuzz, wobble, crackle];
+    for (const source of sources) {
+      source.start(now);
     }
-    this._energyFx = { out, sources };
+    this._energyEffect = { output, sources };
   }
 
   /** Som de "erro" quando o jogador aperta a pista errada. */
   playMiss(): void {
-    const { ctx, sfx } = this;
-    if (!ctx || !sfx) {
+    const { context, effectsGain } = this;
+    if (!context || !effectsGain) {
       return;
     }
-    const t = ctx.currentTime;
-    const o = ctx.createOscillator();
-    const f = ctx.createBiquadFilter();
-    const g = ctx.createGain();
-    o.type = 'sawtooth';
-    o.frequency.setValueAtTime(110, t);
-    o.frequency.exponentialRampToValueAtTime(55, t + 0.15);
-    f.type = 'lowpass';
-    f.frequency.value = 900;
-    g.gain.setValueAtTime(0.6, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
-    o.connect(f).connect(g).connect(sfx);
-    o.start(t);
-    o.stop(t + 0.2);
+    const now = context.currentTime;
+    const oscillator = context.createOscillator();
+    const filter = context.createBiquadFilter();
+    const gain = context.createGain();
+    oscillator.type = 'sawtooth';
+    oscillator.frequency.setValueAtTime(110, now);
+    oscillator.frequency.exponentialRampToValueAtTime(55, now + 0.15);
+    filter.type = 'lowpass';
+    filter.frequency.value = 900;
+    gain.gain.setValueAtTime(0.6, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    oscillator.connect(filter).connect(gain).connect(effectsGain);
+    oscillator.start(now);
+    oscillator.stop(now + 0.2);
   }
 }

@@ -200,7 +200,7 @@ export class Game {
     this.clock = null;
     this.running = false;
     this.paused = false;
-    this.engine.setEnergyFx(false);
+    this.engine.setEnergyEffect(false);
     this._stopShake();
   }
 
@@ -220,7 +220,7 @@ export class Game {
       this.release(i);
     }
     this.clock?.pause();
-    this.engine.setEnergyFx(false);
+    this.engine.setEnergyEffect(false);
     this.engine.stopApplause();
     this._stopShake();
   }
@@ -465,7 +465,7 @@ export class Game {
     }
 
     // distorção leve enquanto a energia está ligada (some se o vídeo travar)
-    this.engine.setEnergyFx(this.energyActive && !clock.waiting);
+    this.engine.setEnergyEffect(this.energyActive && !clock.waiting);
 
     this._updateShake();
 
@@ -517,7 +517,7 @@ export class Game {
 
   private _finish(): void {
     this.running = false;
-    this.engine.setEnergyFx(false);
+    this.engine.setEnergyEffect(false);
     this._stopShake();
     this.clock?.stop();
     const total = this.notes.length;

@@ -41,7 +41,7 @@ function fakeEngine() {
     playApplause: vi.fn(() => Promise.resolve(0)),
     stopApplause: vi.fn(),
     playThunder: vi.fn(),
-    setEnergyFx: vi.fn(),
+    setEnergyEffect: vi.fn(),
     playMiss: vi.fn(),
   };
 }
