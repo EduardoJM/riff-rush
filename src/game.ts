@@ -524,7 +524,7 @@ export class Game {
     const hits = this.stats.perfect + this.stats.good;
     const accuracy = total ? hits / total : 0;
     // uma estrela garantida, mais uma a cada marca alcançada
-    const stars = 1 + STAR_ACCURACY.filter((min) => accuracy >= min).length;
+    const stars = 1 + STAR_ACCURACY.filter((minimum) => accuracy >= minimum).length;
     this.onFinish({
       score: Math.floor(this.score),
       accuracy,
