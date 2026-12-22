@@ -83,6 +83,12 @@ export interface GameOptions {
   onFinish: (result: GameResult) => void;
 }
 
+/**
+ * Depois de continuar uma partida pausada, quanto tempo de música (s) as notas
+ * longas esperam o jogador apertar a pista de novo antes de contarem como soltas.
+ */
+const HOLD_GRACE_AFTER_PAUSE = 0.4;
+
 /** acerto mínimo (0–1) para 2, 3, 4 e 5 estrelas */
 const STAR_ACCURACY: readonly number[] = [0.55, 0.75, 0.9, 0.97];
 
@@ -120,6 +126,8 @@ export class Game {
   private pressed: boolean[] = [];
   /** notas longas sendo seguradas */
   private holding = new Set<GameNote>();
+  /** até quando (tempo da música, s) as notas longas esperam a pista ser apertada de novo depois da pausa */
+  private holdGraceUntil = -Infinity;
   /** último número da contagem que tocou as baquetas */
   private lastCount = 0;
   private shake: Shake | null = null;
@@ -172,6 +180,7 @@ export class Game {
     this.ptr = 0;
     this.pressed = new Array<boolean>(this.lanes).fill(false);
     this.holding = new Set();
+    this.holdGraceUntil = -Infinity;
     this.t = -LEAD_IN;
     this.lastCount = 0;
 
@@ -222,6 +231,8 @@ export class Game {
     }
     this.clock?.resume();
     this.paused = false;
+    // a pausa soltou as pistas: as notas longas esperam o jogador apertar de novo
+    this.holdGraceUntil = this.t + HOLD_GRACE_AFTER_PAUSE;
   }
 
   /** tempo da música agora (descontando o ajuste de latência) */
@@ -245,6 +256,15 @@ export class Game {
     }
     this.pressed[lane] = true;
     this.stage.setPressed(lane, true);
+    // logo depois da pausa, apertar a pista de uma nota longa volta a segurar
+    // a nota: não é um acerto novo nem um erro
+    if (this.time < this.holdGraceUntil) {
+      for (const note of this.holding) {
+        if (note.lane === lane) {
+          return;
+        }
+      }
+    }
 
     const t = this.time;
     const w = this.diff.window;
@@ -410,6 +430,10 @@ export class Game {
         n.holding = false;
         n.releaseTime = n.end;
         this.holding.delete(n);
+      } else if (!held && t < this.holdGraceUntil) {
+        // acabou de sair da pausa: espera o jogador apertar a pista de novo,
+        // sem dar pontos pelo tempo em que a pista ficou solta
+        n.lastT = now;
       } else if (!held) {
         n.holding = false;
         n.releaseTime = t;
