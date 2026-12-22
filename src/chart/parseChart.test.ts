@@ -150,6 +150,24 @@ describe('buildNotes', () => {
     expect(notes.map((note) => note.phrase)).toEqual([null, null, null, 0]);
   });
 
+  it('a nota no fim exato de uma frase de energia é da frase seguinte', () => {
+    const adjacent = parseChart(`[Song]\n{\n}\n[ExpertSingle]\n{
+0 = N 0 0
+192 = N 1 0
+384 = N 2 0
+576 = N 3 0
+0 = S 2 192
+192 = S 2 192
+}\n`);
+    const phrases = buildNotes(adjacent, 'Single', 'Expert')?.notes.map((note) => note.phrase);
+    expect(phrases).toEqual([0, 1, null, null]);
+  });
+
+  it('uma frase de energia de tamanho 0 vale para a nota no próprio tick', () => {
+    const zeroLength = parseChart('[Song]\n{\n}\n[ExpertSingle]\n{\n0 = N 0 0\n192 = N 1 0\n0 = S 2 0\n}\n');
+    expect(buildNotes(zeroLength, 'Single', 'Expert')?.notes.map((note) => note.phrase)).toEqual([0, null]);
+  });
+
   it('soma o deslocamento extra a todas as notas', () => {
     const notes = buildNotes(chart, 'Single', 'Expert', -0.5)?.notes ?? [];
     expect(notes[0].time).toBeCloseTo(-0.5);

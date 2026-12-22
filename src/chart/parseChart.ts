@@ -306,13 +306,16 @@ export function buildNotes(
   const toSec = makeTiming(chart);
   const shift = chart.offset + extraOffset;
 
+  // o fim da frase é exclusivo, como no Clone Hero/YARG: com duas frases
+  // encostadas, a nota da fronteira é da segunda. Frase de tamanho 0 vale só
+  // para a nota no próprio tick.
   const phraseOf = (tick: number): number | null => {
     for (let i = 0; i < track.phrases.length; i++) {
-      const p = track.phrases[i];
-      if (tick >= p.tick && tick <= p.tick + p.len) {
+      const phrase = track.phrases[i];
+      if (tick >= phrase.tick && (tick < phrase.tick + phrase.len || tick === phrase.tick)) {
         return i;
       }
-      if (p.tick > tick) {
+      if (phrase.tick > tick) {
         break;
       }
     }
