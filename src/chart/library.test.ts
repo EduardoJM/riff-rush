@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { validateEntry } from './library.ts';
+import { UserError } from '../i18n/index.ts';
+import { isPermanentLoadError, validateEntry } from './library.ts';
 
 const VALID_ENTRY = {
   nome: 'Iron Man',
@@ -29,5 +30,16 @@ describe('validateEntry', () => {
     expect(validateEntry({ ...VALID_ENTRY, ini: 3 })).toBe('ini');
     expect(validateEntry({ ...VALID_ENTRY, cover: false })).toBe('cover');
     expect(validateEntry({ ...VALID_ENTRY, charter: 1 })).toBe('charter');
+  });
+});
+
+describe('isPermanentLoadError', () => {
+  it('guarda os erros do conteúdo da música', () => {
+    expect(isPermanentLoadError(new UserError(() => 'chart sem notas'))).toBe(true);
+  });
+
+  it('deixa tentar de novo depois de uma queda da rede', () => {
+    expect(isPermanentLoadError(new TypeError('Failed to fetch'))).toBe(false);
+    expect(isPermanentLoadError(new Error('qualquer outro'))).toBe(false);
   });
 });
