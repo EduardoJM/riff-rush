@@ -260,7 +260,7 @@ export class Game {
     // a nota: não é um acerto novo nem um erro
     if (this.time < this.holdGraceUntil) {
       for (const note of this.holding) {
-        if (note.lane === lane) {
+        if (this._isOnLane(note, lane)) {
           return;
         }
       }
@@ -278,7 +278,7 @@ export class Game {
       if (n.state !== NoteState.Pending || Math.abs(n.time - t) > w) {
         continue;
       }
-      if (n.lane === lane) {
+      if (this._isOnLane(n, lane)) {
         target = n; break;
       }
       otherPending = true;
@@ -292,6 +292,11 @@ export class Game {
       this._breakCombo();
       this.hud.judge(msg().game.miss, 'miss');
     }
+  }
+
+  /** A pista acerta a nota? A nota aberta ocupa todas. */
+  private _isOnLane(note: GameNote, lane: number): boolean {
+    return note.open || note.lane === lane;
   }
 
   release(lane: number): void {
@@ -356,7 +361,11 @@ export class Game {
       n.lastT = n.time;
       this.holding.add(n);
     }
-    this.stage.hitEffect(n.lane, perfect, n.energy);
+    if (n.open) {
+      this.stage.openHitEffect(perfect, n.energy);
+    } else {
+      this.stage.hitEffect(n.lane, perfect, n.energy);
+    }
     this.hud.judge(perfect ? msg().game.perfect : msg().game.good, perfect ? 'perfect' : 'good');
 
     const p = n.phrase != null ? this.phrases.get(n.phrase) : undefined;
@@ -419,11 +428,16 @@ export class Game {
     // notas longas
     for (const n of this.holding) {
       const now = Math.min(t, n.end);
-      const held = this.pressed[n.lane];
+      // nota aberta longa: vale segurar qualquer pista
+      const held = n.open ? this.pressed.some(Boolean) : this.pressed[n.lane];
       if (held) {
         this.score += (now - n.lastT) * SUSTAIN_PPS * this.multiplier;
         n.lastT = now;
-        this.stage.sustainSpark(n.lane, dt);
+        if (n.open) {
+          this.stage.openSustainSpark(dt);
+        } else {
+          this.stage.sustainSpark(n.lane, dt);
+        }
       }
       // soltar nos últimos 120 ms conta como nota completa
       if (t >= n.end || (!held && t >= n.end - 0.12)) {

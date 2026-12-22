@@ -108,3 +108,31 @@ describe('nota longa durante a pausa', () => {
     expect(game.notes[0].releaseTime).toBe(2);
   });
 });
+
+describe('nota aberta', () => {
+  it('é acertada com qualquer pista', () => {
+    for (const lane of [0, 2, 4]) {
+      const { game, clock, engine } = startGame('384 = N 7 0');
+      clock.songTime = 1;
+      game.press(lane);
+      expect(game.notes[0].state).toBe(gameModule.NoteState.Hit);
+      expect(engine.playMiss).not.toHaveBeenCalled();
+    }
+  });
+
+  it('nota aberta longa continua enquanto qualquer pista estiver apertada', () => {
+    const { game, clock } = startGame('384 = N 7 768');
+    clock.songTime = 1;
+    game.press(3);
+    game.press(1);
+    game.release(3); // ainda segura a pista 1
+    clock.songTime = 2;
+    game.update(0.016);
+    expect(game.notes[0].holding).toBe(true);
+    game.release(1);
+    clock.songTime = 2.1;
+    game.update(0.016);
+    expect(game.notes[0].holding).toBe(false);
+    expect(game.notes[0].releaseTime).toBeCloseTo(2.1);
+  });
+});

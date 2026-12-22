@@ -71,7 +71,7 @@ export class Demo {
         const time = this.nextBar * BAR + step * STEP;
         const dur = steps * STEP;
         s.notes.push({
-          time, dur, end: time + dur, lane, energy, state: NoteState.Pending, holding: false, releaseTime: 0,
+          time, dur, end: time + dur, lane, open: false, energy, state: NoteState.Pending, holding: false, releaseTime: 0,
         });
       }
       this.nextBar++;

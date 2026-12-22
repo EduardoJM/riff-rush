@@ -91,7 +91,10 @@ export interface ParsedChart {
 /** Nota do jogo, em segundos. */
 export interface SongNote {
   time: number;
+  /** pista (0 em notas abertas, que ocupam todas) */
   lane: number;
+  /** nota aberta: uma barra que atravessa a pista, acertada com qualquer tecla */
+  open: boolean;
   /** duração (s); 0 em notas curtas */
   dur: number;
   /** índice da frase de energia, ou null */
@@ -291,7 +294,7 @@ export function pickInstrument(chart: ParsedChart): Instrument | null {
 
 /**
  * Converte uma trilha (instrumento + dificuldade) em notas do jogo, em segundos.
- * Notas abertas (sem traste) não existem neste jogo e são ignoradas.
+ * Notas abertas (sem traste) viram notas com `open`, que ocupam todas as pistas.
  */
 export function buildNotes(
   chart: ParsedChart,
@@ -321,20 +324,23 @@ export function buildNotes(
 
   let maxFret = 0;
   const notes: SongNote[] = [];
-  for (const n of track.notes) {
-    if (n.fret === 'open') {
-      continue;
+  for (const rawNote of track.notes) {
+    const open = rawNote.fret === 'open';
+    const lane = rawNote.fret === 'open' ? 0 : rawNote.fret;
+    if (!open) {
+      maxFret = Math.max(maxFret, lane);
     }
-    maxFret = Math.max(maxFret, n.fret);
-    const time = toSec(n.tick) + shift;
+    const time = toSec(rawNote.tick) + shift;
     // sustains muito curtos (menos de 1/4 de tempo) viram notas normais
-    const dur = n.len > chart.resolution / 4 ? toSec(n.tick + n.len) + shift - time : 0;
-    notes.push({ time, lane: n.fret, dur, phrase: phraseOf(n.tick) });
+    const duration = rawNote.len > chart.resolution / 4 ? toSec(rawNote.tick + rawNote.len) + shift - time : 0;
+    notes.push({ time, lane, open, dur: duration, phrase: phraseOf(rawNote.tick) });
   }
-  // dois N no mesmo tick e traste (arquivo malformado): mantém um só
-  notes.sort((a, b) => a.time - b.time || a.lane - b.lane);
-  const dedup = notes.filter((n, i) => i === 0 || n.time !== notes[i - 1].time || n.lane !== notes[i - 1].lane);
-  return { notes: dedup, maxFret };
+  // dois N iguais no mesmo tick (arquivo malformado): mantém um só
+  const sameNote = (first: SongNote, second: SongNote): boolean =>
+    first.time === second.time && first.lane === second.lane && first.open === second.open;
+  notes.sort((first, second) => first.time - second.time || first.lane - second.lane || Number(first.open) - Number(second.open));
+  const unique = notes.filter((note, i) => i === 0 || !sameNote(note, notes[i - 1]));
+  return { notes: unique, maxFret };
 }
 
 /** Linhas de batida (uma por tempo, forte no início de cada compasso). */
