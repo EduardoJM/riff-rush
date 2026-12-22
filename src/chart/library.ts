@@ -7,8 +7,7 @@
 //     "banda": "Black Sabbath",
 //     "ano": 1970,                                   (opcional)
 //     "youtube": "https://www.youtube.com/watch?v=…",
-//     "inicioNoVideo": 0.5,                          (s; opcional, padrão 0)
-//     "pularInicio": 8,                              (s; opcional: adianta as notas esse tanto; o vídeo não muda)
+//     "pularInicio": 2,                              (s; opcional: adianta as notas; negativo atrasa; o vídeo não muda)
 //     "chart": "charts/black-sabbath-iron-man/notes.chart",   (.chart ou .mid)
 //     "ini": "charts/black-sabbath-iron-man/song.ini", (opcional)
 //     "cover": "charts/black-sabbath-iron-man/album.jpg", (opcional: capa do álbum)
@@ -27,7 +26,6 @@ interface SongJsonEntry {
   banda: string;
   ano?: string | number;
   youtube: string;
-  inicioNoVideo?: number | string;
   pularInicio?: number | string;
   chart: string;
   ini?: string;
@@ -42,9 +40,7 @@ export interface LibrarySong {
   artist: string;
   year: string | number;
   videoId: string;
-  /** segundo do vídeo em que o tempo 0 do chart acontece */
-  videoStart: number;
-  /** segundos a adiantar as notas */
+  /** segundos a adiantar as notas (negativo atrasa) */
   skip: number;
   /** caminho do chart, relativo a public/ */
   chart: string;
@@ -110,10 +106,7 @@ export function validateEntry(entry: unknown): keyof Messages['songsJson'] | nul
   if (typeof e.youtube !== 'string' || !parseYouTubeId(e.youtube)) {
     return 'youtube';
   }
-  if (e.inicioNoVideo != null && !Number.isFinite(Number(e.inicioNoVideo))) {
-    return 'inicioNoVideo';
-  }
-  if (e.pularInicio != null && !(Number(e.pularInicio) >= 0)) {
+  if (e.pularInicio != null && !Number.isFinite(Number(e.pularInicio))) {
     return 'pularInicio';
   }
   if (e.ini != null && typeof e.ini !== 'string') {
@@ -135,7 +128,6 @@ function normalize(e: SongJsonEntry): LibrarySong {
     artist: e.banda.trim(),
     year: e.ano ?? '',
     videoId: parseYouTubeId(e.youtube) ?? '', // já validado: nunca vazio
-    videoStart: Number(e.inicioNoVideo) || 0,
     skip: Number(e.pularInicio) || 0,
     chart: e.chart,
     ini: e.ini || null,

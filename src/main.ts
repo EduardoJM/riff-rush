@@ -220,8 +220,7 @@ function playDiff(): DifficultyKey {
   return closest ?? settings.difficulty;
 }
 const currentLanes = (): number => (song ? song.buildChart(playDiff()).lanes : DIFFICULTIES[settings.difficulty].lanes);
-const currentVideo = (): { id: string; offset: number } | null =>
-  (entry && isPlayable(entry) ? { id: entry.videoId, offset: entry.videoStart } : null);
+const currentVideoId = (): string | null => (entry && isPlayable(entry) ? entry.videoId : null);
 
 // ----------------------------------------------------------------- telas
 
@@ -649,8 +648,8 @@ async function initLibrary(): Promise<void> {
 const isTouch = window.matchMedia('(pointer: coarse)').matches;
 
 function startGame(): void {
-  const vid = currentVideo();
-  if (!song || !vid?.id) {
+  const videoId = currentVideoId();
+  if (!song || !videoId) {
     return;
   }
   stopCelebration();
@@ -675,9 +674,9 @@ function startGame(): void {
     toast(err instanceof UserError ? errorText(err) : msg().errors.videoFailed, 6000);
     toMenu();
   };
-  const clock = new VideoClock(video, { startInVideo: vid.offset || 0, leadIn: LEAD_IN, onError });
+  const clock = new VideoClock(video, { leadIn: LEAD_IN, onError });
   game.start(clock);
-  clock.load(vid.id, VOLUME).catch(onError);
+  clock.load(videoId, VOLUME).catch(onError);
 }
 
 function togglePause(): void {

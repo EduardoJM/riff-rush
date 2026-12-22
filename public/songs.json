@@ -5,7 +5,7 @@
       "banda": "Black Sabbath",
       "ano": 1970,
       "youtube": "https://www.youtube.com/watch?v=b3-QqGVt-tM",
-      "inicioNoVideo": -2,
+      "pularInicio": 2,
       "chart": "charts/black-sabbath-iron-man/notes.chart",
       "charter": "SucreMondes",
       "cover": "charts/black-sabbath-iron-man/album.jpg"
@@ -15,7 +15,7 @@
       "banda": "Michael Jackson",
       "ano": 1988,
       "youtube": "https://www.youtube.com/watch?v=XzNWRmqibNE",
-      "inicioNoVideo": -1,
+      "pularInicio": 1,
       "chart": "charts/michael-jackson-smooth-criminal/notes.chart",
       "charter": "OHM",
       "cover": "charts/michael-jackson-smooth-criminal/album.jpg"
@@ -25,7 +25,7 @@
       "banda": "Led Zeppelin",
       "ano": 1971,
       "youtube": "https://www.youtube.com/watch?v=QkF3oxziUI4",
-      "inicioNoVideo": -0.4,
+      "pularInicio": 0.4,
       "chart": "charts/led-zeppelin-stairway-to-heaven/notes.chart",
       "charter": "4EverfreeBrony",
       "cover": "charts/led-zeppelin-stairway-to-heaven/album.jpg"
@@ -35,7 +35,7 @@
       "banda": "Queen",
       "ano": 1977,
       "youtube": "https://www.youtube.com/watch?v=-tJYN-eG1zk",
-      "inicioNoVideo": 0.5,
+      "pularInicio": -0.5,
       "chart": "charts/queen-we-will-rock-you/notes.mid",
       "cover": "charts/queen-we-will-rock-you/album.jpg"
     },
@@ -44,7 +44,7 @@
       "banda": "Van Halen",
       "ano": 1984,
       "youtube": "https://www.youtube.com/watch?v=SwYN7mTi6HM",
-      "inicioNoVideo": -1,
+      "pularInicio": 1,
       "chart": "charts/van-halen-jump/notes.chart",
       "charter": "Peddy",
       "cover": "charts/van-halen-jump/album.jpg"
@@ -54,7 +54,6 @@
       "banda": "Van Halen",
       "ano": 1984,
       "youtube": "https://www.youtube.com/watch?v=7grUgixqH8I",
-      "inicioNoVideo": 0,
       "pularInicio": 32,
       "chart": "charts/van-halen-hot-for-teacher/notes.mid",
       "cover": "charts/van-halen-hot-for-teacher/album.jpg"
@@ -64,7 +63,6 @@
       "banda": "Queen",
       "ano": 1977,
       "youtube": "https://www.youtube.com/watch?v=04854XqcfCY",
-      "inicioNoVideo": 0,
       "pularInicio": 19,
       "chart": "charts/queen-we-are-the-champions/notes.mid",
       "cover": "charts/queen-we-are-the-champions/album.jpg"
@@ -74,7 +72,7 @@
       "banda": "Dio",
       "ano": 1983,
       "youtube": "https://www.youtube.com/watch?v=PrBUjXaRSUQ",
-      "inicioNoVideo": -2.0,
+      "pularInicio": 2,
       "chart": "charts/dio-rainbow-in-the-dark/notes.mid",
       "cover": "charts/dio-rainbow-in-the-dark/album.jpg"
     },
@@ -83,7 +81,7 @@
       "banda": "Accept",
       "ano": 1983,
       "youtube": "https://www.youtube.com/watch?v=97r0CiCAKXw",
-      "inicioNoVideo": -4.0,
+      "pularInicio": 4,
       "chart": "charts/accept-balls-to-the-wall/notes.mid",
       "cover": "charts/accept-balls-to-the-wall/album.jpg"
     },
@@ -92,7 +90,7 @@
       "banda": "Ramones",
       "ano": 1978,
       "youtube": "https://www.youtube.com/watch?v=bm51ihfi1p4",
-      "inicioNoVideo": -1.5,
+      "pularInicio": 1.5,
       "chart": "charts/the-ramones-i-wanna-be-sedated/notes.mid",
       "cover": "charts/the-ramones-i-wanna-be-sedated/album.jpg"
     }

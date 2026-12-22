@@ -20,8 +20,8 @@ export interface SongInfo {
   /** quem fez as notas (tem prioridade sobre o chart/song.ini) */
   charter?: string;
   /**
-   * Segundos a adiantar as notas (e o compasso); as que ficariam antes do
-   * zero são descartadas. O vídeo não muda.
+   * Segundos a adiantar as notas (e o compasso); negativo atrasa. As que
+   * ficariam antes do zero são descartadas. O vídeo não muda.
    */
   skip?: number;
 }
@@ -47,7 +47,7 @@ export interface BuiltChart {
 export class ChartSong {
   readonly chart: ParsedChart;
   readonly instrument: Instrument;
-  /** segundos pulados no início (pularInicio) */
+  /** segundos adiantados (pularInicio); negativo atrasa */
   readonly skip: number;
   /** deslocamento (s) aplicado a todas as notas */
   readonly delay: number;
@@ -76,8 +76,8 @@ export class ChartSong {
       throw new UserError(() => msg().errors.noTrack);
     }
     this.instrument = instrument;
-    this.skip = Math.max(0, Number(info.skip) || 0);
-    // song.ini: positivo atrasa as notas; pularInicio adianta
+    this.skip = Number(info.skip) || 0;
+    // song.ini: positivo atrasa as notas; pularInicio positivo adianta
     this.delay = (Number(ini.delay) || 0) / 1000 - this.skip;
 
     this.title = info.title || ini.name || chart.meta.Name || fallbackName || msg().errors.unnamedSong;
