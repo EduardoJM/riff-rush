@@ -26,24 +26,24 @@ function readStoredSettings(): Record<string, unknown> {
   }
 }
 
-const validKeys = (k: unknown): k is KeyBinding[] =>
-  Array.isArray(k) && k.length === DEFAULT_KEYS.length &&
-  k.every((x: Partial<KeyBinding> | null) => x && typeof x.code === 'string' && typeof x.label === 'string') &&
-  new Set(k.map((x: KeyBinding) => x.code)).size === k.length;
+const validKeys = (keys: unknown): keys is KeyBinding[] =>
+  Array.isArray(keys) && keys.length === DEFAULT_KEYS.length &&
+  keys.every((binding: Partial<KeyBinding> | null) => binding && typeof binding.code === 'string' && typeof binding.label === 'string') &&
+  new Set(keys.map((binding: KeyBinding) => binding.code)).size === keys.length;
 
 /** Confere as configurações salvas; o que estiver inválido volta ao padrão. */
 export function parseSettings(stored: Record<string, unknown>): Settings {
   stored = { ...stored };
   // opções de versões antigas que não existem mais
-  for (const k of ['videos', 'speedMul', 'offset', 'volume']) {
-    delete stored[k];
+  for (const option of ['videos', 'speedMul', 'offset', 'volume']) {
+    delete stored[option];
   }
   const settings = { difficulty: 'expert', ...stored } as unknown as Settings;
   if (!Object.hasOwn(DIFFICULTIES, settings.difficulty)) {
     settings.difficulty = 'expert';
   }
   if (!validKeys(settings.keys)) {
-    settings.keys = DEFAULT_KEYS.map((k) => ({ ...k }));
+    settings.keys = DEFAULT_KEYS.map((binding) => ({ ...binding }));
   }
   // versão anterior guardava só as pistas (um array)
   const storedPad: unknown = Array.isArray(settings.pad) ? { ...DEFAULT_PAD, lanes: settings.pad } : settings.pad;
@@ -62,7 +62,8 @@ export function loadSettings(): Settings {
 
 export const saveSettings = (settings: Settings): void => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
 
-const bestKey = (songId: string, diff: DifficultyKey): string => `riffrush.best.${songId}.${diff}`;
-export const getBest = (songId: string, diff: DifficultyKey): number => Number(localStorage.getItem(bestKey(songId, diff)) || 0);
-export const saveBest = (songId: string, diff: DifficultyKey, score: number): void =>
-  localStorage.setItem(bestKey(songId, diff), String(score));
+const bestKey = (songId: string, difficulty: DifficultyKey): string => `riffrush.best.${songId}.${difficulty}`;
+export const getBest = (songId: string, difficulty: DifficultyKey): number =>
+  Number(localStorage.getItem(bestKey(songId, difficulty)) || 0);
+export const saveBest = (songId: string, difficulty: DifficultyKey, score: number): void =>
+  localStorage.setItem(bestKey(songId, difficulty), String(score));

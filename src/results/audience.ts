@@ -3,11 +3,12 @@ import type { GameResult } from '../game.ts';
 import { formatNumber, msg } from '../i18n/index.ts';
 
 /** Acerto com uma casa decimal ("92,5%"). */
-export const formatAccuracy = (r: GameResult): string => formatNumber(r.accuracy * 100, { maximumFractionDigits: 1 }) + '%';
+export const formatAccuracy = (result: GameResult): string =>
+  formatNumber(result.accuracy * 100, { maximumFractionDigits: 1 }) + '%';
 
-const pick = <T>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)];
+const pick = <T>(options: readonly T[]): T => options[Math.floor(Math.random() * options.length)];
 
-/** Transforma as estatísticas da partida em comentários de quem assistiu. */
+/** Comentário de quem assistiu, tirado das estatísticas da partida. */
 export interface AudienceComment {
   text: string;
   /** etiqueta com o número que inspirou o comentário */
@@ -18,71 +19,72 @@ export interface AudienceComment {
 }
 
 /** Comentário sobre a maior sequência sem errar. */
-function comboComment(n: number, r: GameResult): string {
-  const a = msg().audience;
-  if (r.miss === 0 && n === r.total) {
-    return a.fullCombo(n);
+function comboComment(maxCombo: number, result: GameResult): string {
+  const texts = msg().audience;
+  if (result.miss === 0 && maxCombo === result.total) {
+    return texts.fullCombo(maxCombo);
   }
-  if (n >= 100) {
-    return pick(a.comboHigh(n));
+  if (maxCombo >= 100) {
+    return pick(texts.comboHigh(maxCombo));
   }
-  return n >= 30 ? a.comboMid(n) : a.comboLow(n);
+  return maxCombo >= 30 ? texts.comboMid(maxCombo) : texts.comboLow(maxCombo);
 }
 
 /** Comentário sobre as notas no tempo exato. */
-function perfectComment(p: number, total: number): string {
-  const a = msg().audience;
-  if (p / total >= 0.6) {
-    return pick(a.perfectHigh(p));
+function perfectComment(perfect: number, total: number): string {
+  const texts = msg().audience;
+  if (perfect / total >= 0.6) {
+    return pick(texts.perfectHigh(perfect));
   }
-  return p / total >= 0.3 ? a.perfectMid(p) : a.perfectLow(p);
+  return perfect / total >= 0.3 ? texts.perfectMid(perfect) : texts.perfectLow(perfect);
 }
 
 /** Comentário sobre as notas um pouco fora do tempo. */
-function goodComment(g: number, total: number): string {
-  const a = msg().audience;
-  if (g === 0) {
-    return a.goodNone;
+function goodComment(good: number, total: number): string {
+  const texts = msg().audience;
+  if (good === 0) {
+    return texts.goodNone;
   }
-  return g / total >= 0.4 ? a.goodMany(g) : a.goodFew(g);
+  return good / total >= 0.4 ? texts.goodMany(good) : texts.goodFew(good);
 }
 
 /** Comentário sobre as notas erradas. */
-function missComment(m: number, total: number): string {
-  const a = msg().audience;
-  if (m === 0) {
-    return a.missNone;
+function missComment(misses: number, total: number): string {
+  const texts = msg().audience;
+  if (misses === 0) {
+    return texts.missNone;
   }
-  if (m / total <= 0.05) {
-    return a.missFew(m);
+  if (misses / total <= 0.05) {
+    return texts.missFew(misses);
   }
-  return m / total <= 0.2 ? a.missSome(m) : a.missMany(m);
+  return misses / total <= 0.2 ? texts.missSome(misses) : texts.missMany(misses);
 }
 
-export function audienceComments(r: GameResult, record: boolean): AudienceComment[] {
-  const a = msg().audience;
-  const total = r.total || 1;
+/** Comentários da plateia sobre a partida: um por estatística, mais um se bateu o recorde. */
+export function audienceComments(result: GameResult, record: boolean): AudienceComment[] {
+  const texts = msg().audience;
+  const total = result.total || 1;
   const list: { text: string; tag: string }[] = [];
   const add = (text: string, tag: string): void => {
     list.push({ text, tag });
   };
 
   if (record) {
-    add(pick(a.record), a.tagRecord(r.score));
+    add(pick(texts.record), texts.tagRecord(result.score));
   }
 
-  const byStars: Record<number, string[]> = { 1: a.stars1, 2: a.stars2, 3: a.stars3, 4: a.stars4, 5: a.stars5 };
-  add(pick(byStars[r.stars]), a.tagSatisfaction(formatAccuracy(r)));
+  const byStars: Record<number, string[]> = { 1: texts.stars1, 2: texts.stars2, 3: texts.stars3, 4: texts.stars4, 5: texts.stars5 };
+  add(pick(byStars[result.stars]), texts.tagSatisfaction(formatAccuracy(result)));
 
-  add(comboComment(r.maxCombo, r), a.tagCombo(r.maxCombo));
-  add(perfectComment(r.perfect, total), a.tagPerfect(r.perfect));
-  add(goodComment(r.good, total), a.tagGood(r.good));
-  add(missComment(r.miss, total), a.tagMiss(r.miss));
+  add(comboComment(result.maxCombo, result), texts.tagCombo(result.maxCombo));
+  add(perfectComment(result.perfect, total), texts.tagPerfect(result.perfect));
+  add(goodComment(result.good, total), texts.tagGood(result.good));
+  add(missComment(result.miss, total), texts.tagMiss(result.miss));
 
-  const names = [...a.names].sort(() => Math.random() - 0.5);
-  return list.map((c, i) => ({
-    ...c,
+  const names = [...texts.names].sort(() => Math.random() - 0.5);
+  return list.map((comment, i) => ({
+    ...comment,
     who: names[i % names.length],
-    likes: Math.round((20 + r.stars * r.stars * 30) * (0.4 + Math.random()) * (i === 0 ? 2 : 1)),
+    likes: Math.round((20 + result.stars * result.stars * 30) * (0.4 + Math.random()) * (i === 0 ? 2 : 1)),
   }));
 }

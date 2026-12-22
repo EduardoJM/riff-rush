@@ -16,15 +16,15 @@ import {
 import { $, find } from './dom.ts';
 import { Hud } from './hud/hud.ts';
 import { ControlsSettings } from './menu/controlsSettings.ts';
-import { coverImg, coverOf, fillCover } from './menu/covers.ts';
-import { MenuNavigation, type NavScreen } from './menu/navigation.ts';
+import { coverImage, coverOf, fillCover } from './menu/covers.ts';
+import { MenuNavigation, type NavigableScreen } from './menu/navigation.ts';
 import { Phone } from './menu/phone.ts';
 import { Celebration } from './results/celebration.ts';
 import { renderResults } from './results/resultsPage.ts';
 import { getBest, loadSettings, saveBest, saveSettings as storeSettings } from './settings.ts';
 import { toast } from './toast.ts';
 import { menuBeatsAround } from './track/menuBeats.ts';
-import { esc } from './utils/html.ts';
+import { escapeHtml } from './utils/html.ts';
 
 declare global {
   interface Window {
@@ -68,19 +68,20 @@ if (import.meta.env.DEV) {
 stage.onLayout = () => video.place(stage.videoRect());
 video.place(stage.videoRect());
 
-const DIFF_ORDER = Object.keys(DIFFICULTIES) as DifficultyKey[];
+const DIFFICULTY_ORDER = Object.keys(DIFFICULTIES) as DifficultyKey[];
 /** Dificuldade que será jogada: a escolhida, ou a mais próxima que o chart tenha. */
-function playDiff(): DifficultyKey {
-  const s = song;
-  if (!s || s.hasDifficulty(settings.difficulty)) {
+function playDifficulty(): DifficultyKey {
+  const loaded = song;
+  if (!loaded || loaded.hasDifficulty(settings.difficulty)) {
     return settings.difficulty;
   }
-  const want = DIFF_ORDER.indexOf(settings.difficulty);
-  const closest = DIFF_ORDER.filter((d) => s.hasDifficulty(d))
-    .sort((a, b) => Math.abs(DIFF_ORDER.indexOf(a) - want) - Math.abs(DIFF_ORDER.indexOf(b) - want))[0];
+  const wanted = DIFFICULTY_ORDER.indexOf(settings.difficulty);
+  const distance = (difficulty: DifficultyKey): number => Math.abs(DIFFICULTY_ORDER.indexOf(difficulty) - wanted);
+  const closest = DIFFICULTY_ORDER.filter((difficulty) => loaded.hasDifficulty(difficulty))
+    .sort((first, second) => distance(first) - distance(second))[0];
   return closest ?? settings.difficulty;
 }
-const currentLanes = (): number => (song ? song.buildChart(playDiff()).lanes : DIFFICULTIES[settings.difficulty].lanes);
+const currentLanes = (): number => (song ? song.buildChart(playDifficulty()).lanes : DIFFICULTIES[settings.difficulty].lanes);
 const currentVideoId = (): string | null => (entry && isPlayable(entry) ? entry.videoId : null);
 
 // ----------------------------------------------------------------- telas
@@ -91,8 +92,8 @@ const isHome = (): boolean => !$('home').classList.contains('hidden');
 /** Mostra uma tela por cima do jogo; null = só a partida. */
 function show(name: Screen | null): void {
   const menuWasHidden = $('menu').classList.contains('hidden');
-  for (const s of screens) {
-    $(s).classList.toggle('hidden', s !== name);
+  for (const screen of screens) {
+    $(screen).classList.toggle('hidden', screen !== name);
   }
   $('hud').classList.toggle('hidden', !(name === null || name === 'pause'));
   stage.setShowcase(name === 'home');
@@ -112,11 +113,11 @@ function goHome(): void {
 }
 
 /** Sai da tela inicial: o celular sobe já na página pedida. */
-function leaveHome(to: Page): void {
-  settingsFromHome = to === 'settings';
+function leaveHome(destination: Page): void {
+  settingsFromHome = destination === 'settings';
   show('menu');
   stage.build(currentLanes());
-  goTo(to);
+  goTo(destination);
 }
 
 /** Capas das músicas na tela inicial; clicar numa já abre a dificuldade dela. */
@@ -124,27 +125,27 @@ function renderHomeSongs(): void {
   const playable = library.filter(isPlayable);
   $('homeSongs').hidden = !playable.length;
   $('homeSongCount').textContent = msg().menu.songsToPlay(playable.length);
-  $('homeCovers').innerHTML = playable.map((e) => {
-    const c = coverOf(e);
-    const label = esc(`${e.name} · ${e.artist}`);
-    return `<button class="cover" style="--h:${c.hue}" data-id="${esc(e.id)}" title="${label}" aria-label="${label}">${esc(c.initials)}${coverImg(e)}</button>`;
+  $('homeCovers').innerHTML = playable.map((libraryEntry) => {
+    const cover = coverOf(libraryEntry);
+    const label = escapeHtml(`${libraryEntry.name} · ${libraryEntry.artist}`);
+    return `<button class="cover" style="--h:${cover.hue}" data-id="${escapeHtml(libraryEntry.id)}" title="${label}" aria-label="${label}">${escapeHtml(cover.initials)}${coverImage(libraryEntry)}</button>`;
   }).join('');
-  for (const img of $('homeCovers').querySelectorAll('img.cover-img')) {
-    img.addEventListener('error', () => img.remove(), { once: true });
+  for (const image of $('homeCovers').querySelectorAll('img.cover-img')) {
+    image.addEventListener('error', () => image.remove(), { once: true });
   }
 }
 
 /** Multiplicador e energia da demonstração, nos itens que explicam cada um. */
 let homeHudKey = '';
 function renderHomeHud(): void {
-  const { mult, energy, energyActive } = demo.state;
-  const key = `${mult}|${energyActive}|${Math.round(energy * 100)}`;
+  const { mult: multiplier, energy, energyActive } = demo.state;
+  const key = `${multiplier}|${energyActive}|${Math.round(energy * 100)}`;
   if (key === homeHudKey) {
     return;
   }
   homeHudKey = key;
-  $('homeMult').textContent = `x${mult * (energyActive ? 2 : 1)}`;
-  $('homeMult').dataset.level = String(mult);
+  $('homeMult').textContent = `x${multiplier * (energyActive ? 2 : 1)}`;
+  $('homeMult').dataset.level = String(multiplier);
   $('homeMult').classList.toggle('energy', energyActive);
   $('homeEnergy').style.width = `${energy * 100}%`;
   $('homeEnergy').parentElement?.classList.toggle('active', energyActive);
@@ -152,10 +153,10 @@ function renderHomeHud(): void {
 
 $('homePlay').addEventListener('click', () => leaveHome('songs'));
 $('homeSettings').addEventListener('click', () => leaveHome('settings'));
-$('homeCovers').addEventListener('click', (ev) => {
-  const b = (ev.target as Element).closest<HTMLElement>('[data-id]');
-  if (b) {
-    void selectSong(b.dataset.id ?? '');
+$('homeCovers').addEventListener('click', (event) => {
+  const cover = (event.target as Element).closest<HTMLElement>('[data-id]');
+  if (cover) {
+    void selectSong(cover.dataset.id ?? '');
     leaveHome('diff');
   }
 });
@@ -172,10 +173,10 @@ let settingsFromHome = false; // configurações abertas pela tela inicial: volt
 function goTo(name: Page): void {
   page = name;
   for (const [key, id] of Object.entries(PAGES) as [Page, string][]) {
-    const el = $(id);
-    el.classList.toggle('active', key === name);
-    el.classList.toggle('behind', key !== name && PAGE_DEPTH[key] < PAGE_DEPTH[name]);
-    el.inert = key !== name;
+    const element = $(id);
+    element.classList.toggle('active', key === name);
+    element.classList.toggle('behind', key !== name && PAGE_DEPTH[key] < PAGE_DEPTH[name]);
+    element.inert = key !== name;
   }
   if (name !== 'settings' && controls.isCapturing) {
     controls.cancelCapture();
@@ -217,7 +218,7 @@ function menuBack(): void {
   }
 }
 
-document.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', menuBack));
+document.querySelectorAll('[data-back]').forEach((button) => button.addEventListener('click', menuBack));
 $('openSettings').addEventListener('click', () => {
   settingsFromHome = false;
   goTo('settings');
@@ -231,7 +232,7 @@ tickPhoneClock();
 setInterval(tickPhoneClock, 15000);
 
 /** Segundos → "m:ss". */
-const fmtTime = (d: number): string => `${Math.floor(d / 60)}:${String(Math.floor(d % 60)).padStart(2, '0')}`;
+const formatDuration = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
 function refreshMenu(): void {
   renderSongList();
@@ -246,7 +247,7 @@ function refreshMenu(): void {
 /** Por que a lista de músicas está vazia (HTML). */
 function emptyListText(): string {
   if (libraryError !== null) {
-    return msg().menu.songsFailed(esc(errorText(libraryError)));
+    return msg().menu.songsFailed(escapeHtml(errorText(libraryError)));
   }
   return libraryLoaded ? msg().menu.noSongs : msg().menu.loadingSongs;
 }
@@ -257,53 +258,55 @@ function renderSongList(): void {
     $('songList').innerHTML = `<div class="song-empty">${emptyListText()}</div>`;
     return;
   }
-  $('songList').innerHTML = library.map((e) => {
-    const s = songCache.get(e.id);
-    const c = coverOf(e);
-    const sub = s instanceof Error ? errorText(s) : [e.artist, isPlayable(e) && e.year].filter(Boolean).join(' · ');
-    const cls = ['song', entry?.id === e.id && 'selected', s instanceof Error && 'broken'].filter(Boolean).join(' ');
-    return `<button class="${cls}" data-id="${esc(e.id)}">
-      <span class="cover" style="--h:${c.hue}">${esc(c.initials)}${coverImg(e)}</span>
-      <span class="song-text"><strong>${esc(e.name)}</strong><span>${esc(sub)}</span></span>
+  $('songList').innerHTML = library.map((libraryEntry) => {
+    const cached = songCache.get(libraryEntry.id);
+    const cover = coverOf(libraryEntry);
+    const subtitle = cached instanceof Error
+      ? errorText(cached)
+      : [libraryEntry.artist, isPlayable(libraryEntry) && libraryEntry.year].filter(Boolean).join(' · ');
+    const classes = ['song', entry?.id === libraryEntry.id && 'selected', cached instanceof Error && 'broken'].filter(Boolean).join(' ');
+    return `<button class="${classes}" data-id="${escapeHtml(libraryEntry.id)}">
+      <span class="cover" style="--h:${cover.hue}">${escapeHtml(cover.initials)}${coverImage(libraryEntry)}</span>
+      <span class="song-text"><strong>${escapeHtml(libraryEntry.name)}</strong><span>${escapeHtml(subtitle)}</span></span>
       <span class="song-chev" aria-hidden="true">›</span></button>`;
   }).join('');
   // capa que não carregou: tira a imagem e ficam as iniciais por baixo
-  for (const img of $('songList').querySelectorAll('img.cover-img')) {
-    img.addEventListener('error', () => img.remove(), { once: true });
+  for (const image of $('songList').querySelectorAll('img.cover-img')) {
+    image.addEventListener('error', () => image.remove(), { once: true });
   }
 }
 
 /** Linha de dados da música: instrumento, duração e BPM, ou por que não há. */
-function songMeta(loaded: ChartSong | null, err: Error | null): string {
-  if (err) {
-    return errorText(err);
+function songMeta(loaded: ChartSong | null, error: Error | null): string {
+  if (error) {
+    return errorText(error);
   }
   return loaded
-    ? `${msg().instrument[loaded.instrument.key]} · ${fmtTime(loaded.length)} · ${Math.round(loaded.bpm)} BPM`
+    ? `${msg().instrument[loaded.instrument.key]} · ${formatDuration(loaded.length)} · ${Math.round(loaded.bpm)} BPM`
     : msg().menu.loadingChart;
 }
 
 /** Recorde da dificuldade, ou por que ela não pode ser jogada (com a explicação em `title`). */
-function diffNote(loaded: ChartSong | null, d: DifficultyKey): { note: string; title: string } {
+function difficultyNote(loaded: ChartSong | null, difficulty: DifficultyKey): { note: string; title: string } {
   if (!loaded) {
     return { note: '', title: '' };
   }
-  if (loaded.incomplete.includes(d)) {
+  if (loaded.incomplete.includes(difficulty)) {
     return { note: msg().menu.unfinished, title: msg().menu.unfinishedTitle };
   }
-  if (!loaded.hasDifficulty(d)) {
+  if (!loaded.hasDifficulty(difficulty)) {
     return { note: msg().menu.missing, title: msg().menu.missingTitle };
   }
-  const best = getBest(loaded.id, d);
+  const best = getBest(loaded.id, difficulty);
   return { note: best ? `★ ${formatNumber(best)}` : '', title: '' };
 }
 
 /** Por que ainda não dá para jogar a música; vazio se dá. */
-function playHint(e: LibraryEntry, loaded: ChartSong | null, err: Error | null): string {
-  if (e.error) {
+function playHint(libraryEntry: LibraryEntry, loaded: ChartSong | null, error: Error | null): string {
+  if (libraryEntry.error) {
     return msg().menu.fixSong;
   }
-  if (err) {
+  if (error) {
     return msg().menu.chartUnreadable;
   }
   return loaded ? '' : msg().menu.loadingChart;
@@ -318,27 +321,27 @@ function renderDiffPage(): void {
   $('heroTitle').textContent = entry.name;
   $('heroArtist').textContent = [entry.artist, isPlayable(entry) && entry.year].filter(Boolean).join(' · ');
   const cached = songCache.get(entry.id);
-  const err = cached instanceof Error ? cached : null;
+  const error = cached instanceof Error ? cached : null;
   // criador das notas: do songs.json ou, com o chart carregado, do próprio chart
   const charter = (loaded?.charter || (isPlayable(entry) && entry.charter) || '').trim();
   $('heroCharter').textContent = charter ? msg().menu.charter(charter) : '';
-  $('heroCharter').hidden = !charter || !!err;
-  $('heroMeta').textContent = songMeta(loaded, err);
-  $('heroMeta').classList.toggle('bad', !!err);
+  $('heroCharter').hidden = !charter || !!error;
+  $('heroMeta').textContent = songMeta(loaded, error);
+  $('heroMeta').classList.toggle('bad', !!error);
 
-  const diff = playDiff();
-  document.querySelectorAll<HTMLButtonElement>('#difficulty button').forEach((b) => {
-    const d = b.dataset.diff as DifficultyKey;
-    const has = !!loaded && loaded.hasDifficulty(d);
-    b.disabled = !has;
-    b.classList.toggle('selected', has && d === diff);
-    find(b, '.diff-lanes').textContent = msg().menu.lanes(has ? loaded.buildChart(d).lanes : DIFFICULTIES[d].lanes);
-    const { note, title } = diffNote(loaded, d);
-    find(b, '.diff-best').textContent = note;
-    b.title = title;
+  const selectedDifficulty = playDifficulty();
+  document.querySelectorAll<HTMLButtonElement>('#difficulty button').forEach((button) => {
+    const difficulty = button.dataset.diff as DifficultyKey;
+    const has = !!loaded && loaded.hasDifficulty(difficulty);
+    button.disabled = !has;
+    button.classList.toggle('selected', has && difficulty === selectedDifficulty);
+    find(button, '.diff-lanes').textContent = msg().menu.lanes(has ? loaded.buildChart(difficulty).lanes : DIFFICULTIES[difficulty].lanes);
+    const { note, title } = difficultyNote(loaded, difficulty);
+    find(button, '.diff-best').textContent = note;
+    button.title = title;
   });
 
-  const hint = playHint(entry, loaded, err);
+  const hint = playHint(entry, loaded, error);
   $<HTMLButtonElement>('playBtn').disabled = !!hint;
   $('playHint').textContent = hint;
   // enquanto o chart carregava os botões estavam desabilitados e o foco se perdeu
@@ -348,7 +351,7 @@ function renderDiffPage(): void {
 }
 
 async function selectSong(id: string): Promise<void> {
-  entry = library.find((e) => e.id === id) || null;
+  entry = library.find((libraryEntry) => libraryEntry.id === id) || null;
   song = null;
   if (!entry) {
     refreshMenu();
@@ -388,31 +391,31 @@ async function selectSong(id: string): Promise<void> {
   refreshMenu();
 }
 
-$('songList').addEventListener('click', (ev) => {
-  const b = (ev.target as Element).closest<HTMLElement>('.song[data-id]');
-  if (!b || game.running) {
+$('songList').addEventListener('click', (event) => {
+  const button = (event.target as Element).closest<HTMLElement>('.song[data-id]');
+  if (!button || game.running) {
     return;
   }
-  void selectSong(b.dataset.id ?? '');
+  void selectSong(button.dataset.id ?? '');
   goTo('diff');
 });
 
 async function initLibrary(): Promise<void> {
   try {
     library = await fetchLibrary();
-    for (const e of library) {
-      if (e.error) {
-        console.warn(`${e.name}: ${errorText(e.error)}`);
-        songCache.set(e.id, e.error);
+    for (const libraryEntry of library) {
+      if (libraryEntry.error) {
+        console.warn(`${libraryEntry.name}: ${errorText(libraryEntry.error)}`);
+        songCache.set(libraryEntry.id, libraryEntry.error);
       }
     }
-  } catch (err) {
-    console.error(err);
-    libraryError = err;
+  } catch (error) {
+    console.error(error);
+    libraryError = error;
   }
   libraryLoaded = true;
   // a última música jogada fica marcada na lista
-  entry = library.find((e) => e.id === settings.song) || null;
+  entry = library.find((libraryEntry) => libraryEntry.id === settings.song) || null;
   refreshMenu();
   renderHomeSongs();
   if (page === 'songs' && !isHome()) {
@@ -432,11 +435,11 @@ function startGame(): void {
   celebration.stop();
   engine.ensure();
   hud.reset();
-  game.setup(song, playDiff());
+  game.setup(song, playDifficulty());
   if (isTouch) {
     buildTouch($('touch'), game.lanes, settings.keys, {
-      onPress: (l) => game.press(l),
-      onRelease: (l) => game.release(l),
+      onPress: (lane) => game.press(lane),
+      onRelease: (lane) => game.release(lane),
       onEnergy: () => game.activateEnergy(),
     });
   }
@@ -444,11 +447,11 @@ function startGame(): void {
   hud.judge('', '');
   stage.setVideoMode(true);
 
-  const onError = (err: unknown): void => {
+  const onError = (error: unknown): void => {
     if (game.clock !== clock) {
       return;
     } // partida já foi trocada
-    toast(err instanceof UserError ? errorText(err) : msg().errors.videoFailed, 6000);
+    toast(error instanceof UserError ? errorText(error) : msg().errors.videoFailed, 6000);
     toMenu();
   };
   const clock = new VideoClock(video, { leadIn: LEAD_IN, onError });
@@ -481,32 +484,32 @@ function toMenu(): void {
   refreshMenu();
 }
 
-function showResults(r: GameResult): void {
+function showResults(result: GameResult): void {
   leaveGame();
-  const prev = getBest(r.songId, r.diffKey);
-  const record = r.score > prev;
+  const previousBest = getBest(result.songId, result.diffKey);
+  const record = result.score > previousBest;
   if (record) {
-    saveBest(r.songId, r.diffKey, r.score);
+    saveBest(result.songId, result.diffKey, result.score);
   }
-  renderResults(r, { entry, title: song?.title ?? '', prev, record });
+  renderResults(result, { entry, title: song?.title ?? '', previousBest, record });
   show('menu');
   refreshMenu();
   goTo('results');
-  celebration.start(r.stars);
+  celebration.start(result.stars);
 }
 
 // ------------------------------------------------------------- menu
 
-document.querySelectorAll<HTMLButtonElement>('#difficulty button').forEach((b) =>
-  b.addEventListener('click', () => {
-    settings.difficulty = b.dataset.diff as DifficultyKey;
+document.querySelectorAll<HTMLButtonElement>('#difficulty button').forEach((button) =>
+  button.addEventListener('click', () => {
+    settings.difficulty = button.dataset.diff as DifficultyKey;
     saveSettings();
     refreshMenu();
   }),
 );
 // clique duplo numa dificuldade já começa a partida
-$('difficulty').addEventListener('dblclick', (e) => {
-  if ((e.target as Element).closest('button:not(:disabled)') && !$<HTMLButtonElement>('playBtn').disabled) {
+$('difficulty').addEventListener('dblclick', (event) => {
+  if ((event.target as Element).closest('button:not(:disabled)') && !$<HTMLButtonElement>('playBtn').disabled) {
     phone.phoneOut(startGame);
   }
 });
@@ -525,30 +528,30 @@ $('pauseBtn').addEventListener('click', togglePause);
 // --------------------------------------------------------------- idioma
 
 /** Opções de idioma; os botões são criados uma vez, para não perder o foco ao trocar. */
-function renderLangs(): void {
+function renderLanguages(): void {
   const root = $('langs');
   if (!root.children.length) {
     root.innerHTML = Object.entries(LANGUAGES)
-      .map(([lang, { name, locale }]) => `<button type="button" data-lang="${lang}" lang="${locale}">${esc(name)}</button>`)
+      .map(([language, { name, locale }]) => `<button type="button" data-lang="${language}" lang="${locale}">${escapeHtml(name)}</button>`)
       .join('');
   }
-  for (const b of root.querySelectorAll('button')) {
-    const on = b.dataset.lang === getLang();
-    b.classList.toggle('selected', on);
-    b.setAttribute('aria-pressed', String(on));
+  for (const button of root.querySelectorAll('button')) {
+    const selected = button.dataset.lang === getLang();
+    button.classList.toggle('selected', selected);
+    button.setAttribute('aria-pressed', String(selected));
   }
 }
 
-$('langs').addEventListener('click', (e) => {
-  const lang = (e.target as Element).closest('button')?.dataset.lang;
-  if (!isLang(lang)) {
+$('langs').addEventListener('click', (event) => {
+  const language = (event.target as Element).closest('button')?.dataset.lang;
+  if (!isLang(language)) {
     return;
   }
-  settings.lang = lang;
+  settings.lang = language;
   saveSettings();
-  setLang(lang);
+  setLang(language);
   // redesenha tudo o que é montado por código
-  renderLangs();
+  renderLanguages();
   refreshMenu();
   renderHomeSongs();
   tickPhoneClock();
@@ -559,9 +562,9 @@ $('langs').addEventListener('click', (e) => {
 
 bindKeyboard({
   getKeys: () => settings.keys,
-  onCapture: (e) => controls.captureKey(e),
-  onPress: (l) => game.press(l),
-  onRelease: (l) => game.release(l),
+  onCapture: (event) => controls.captureKey(event),
+  onPress: (lane) => game.press(lane),
+  onRelease: (lane) => game.release(lane),
   onEnergy: () => game.activateEnergy(),
   // Esc: pausa durante a partida; no menu, volta uma página
   onPause: () => {
@@ -577,7 +580,7 @@ bindKeyboard({
 // ------------------------------------- navegar pelo menu com teclado/controle
 
 /** Tela que dá para navegar agora, se houver. */
-function navScreen(): NavScreen | null {
+function navigableScreen(): NavigableScreen | null {
   if (controls.isCapturing) {
     return null; // a próxima tecla/botão vai para uma pista
   }
@@ -592,7 +595,7 @@ function navScreen(): NavScreen | null {
 
 // depois do bindKeyboard: a tecla capturada para uma pista chega aqui já usada
 const navigation = new MenuNavigation({
-  currentScreen: navScreen,
+  currentScreen: navigableScreen,
   screenRoot: (where) => (where === 'menu' ? $(PAGES[page]) : $(where)),
   defaultControl: (where) => {
     switch (where) {
@@ -618,12 +621,12 @@ const navigation = new MenuNavigation({
 const gamepad = new GamepadInput({
   getBindings: () => settings.pad,
   isPlaying: () => game.running && !game.paused,
-  onPress: (l) => game.press(l),
-  onRelease: (l) => game.release(l),
+  onPress: (lane) => game.press(lane),
+  onRelease: (lane) => game.release(lane),
   onEnergy: () => game.activateEnergy(),
   // pausa/continua a partida; na tela inicial, entra no menu; no menu, volta uma página
   onPause: () => {
-    const where = navScreen();
+    const where = navigableScreen();
     if (game.running) {
       togglePause();
     } else if (where === 'home') {
@@ -636,7 +639,7 @@ const gamepad = new GamepadInput({
     if (!repeat && controls.capturePadButton(button)) {
       return true;
     }
-    const where = navScreen();
+    const where = navigableScreen();
     if (!where) {
       return false;
     }
@@ -668,26 +671,26 @@ document.addEventListener('visibilitychange', () => {
 // ------------------------------------------------------------------ loop
 
 let idleTime = 0;
-let last = performance.now();
+let lastFrame = performance.now();
 
 function frame(now: number): void {
-  const dt = Math.min(0.05, (now - last) / 1000);
-  last = now;
+  const deltaSeconds = Math.min(0.05, (now - lastFrame) / 1000);
+  lastFrame = now;
   gamepad.poll();
   if (game.running) {
     if (!game.paused) {
-      game.update(dt);
+      game.update(deltaSeconds);
     }
-    stage.render(dt, game.view());
+    stage.render(deltaSeconds, game.view());
   } else {
-    idleTime += dt;
+    idleTime += deltaSeconds;
     const home = isHome();
     if (home) {
-      demo.update(idleTime, dt);
+      demo.update(idleTime, deltaSeconds);
       renderHomeHud();
     }
     const beats = menuBeatsAround(idleTime);
-    stage.render(dt, home
+    stage.render(deltaSeconds, home
       ? { t: idleTime, speed: 8, beats, ...demo.state }
       : { t: idleTime, speed: 8, notes: [], beats, mult: 1, energyActive: false });
   }
@@ -695,7 +698,7 @@ function frame(now: number): void {
 }
 
 goHome();
-renderLangs();
+renderLanguages();
 stage.resize(); // a pista já nasce no lugar da tela inicial
 refreshMenu();
 void initLibrary();

@@ -2,18 +2,18 @@
 
 /** Elemento da página pelo id; falha logo se ele não existir no index.html. */
 export function $<T extends HTMLElement = HTMLElement>(id: string): T {
-  const el = document.getElementById(id);
-  if (!el) {
+  const element = document.getElementById(id);
+  if (!element) {
     throw new Error(`Elemento #${id} não encontrado`);
   }
-  return el as T;
+  return element as T;
 }
 
 /** Primeiro elemento dentro de `root` que casa com o seletor; falha se não houver. */
 export function find<T extends HTMLElement = HTMLElement>(root: ParentNode, selector: string): T {
-  const el = root.querySelector<T>(selector);
-  if (!el) {
+  const element = root.querySelector<T>(selector);
+  if (!element) {
     throw new Error(`Elemento "${selector}" não encontrado`);
   }
-  return el;
+  return element;
 }

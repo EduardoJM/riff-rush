@@ -4,17 +4,17 @@
 import { $ } from '../dom.ts';
 
 /** Telas que dá para navegar. */
-export type NavScreen = 'home' | 'menu' | 'pause';
+export type NavigableScreen = 'home' | 'menu' | 'pause';
 
 export interface NavigationOptions {
   /** Tela que dá para navegar agora, se houver. */
-  currentScreen: () => NavScreen | null;
+  currentScreen: () => NavigableScreen | null;
   /** Elemento com os botões da tela. */
-  screenRoot: (where: NavScreen) => HTMLElement;
+  screenRoot: (where: NavigableScreen) => HTMLElement;
   /** Botão principal da tela, onde o foco começa. */
-  defaultControl: (where: NavScreen) => HTMLElement | null;
+  defaultControl: (where: NavigableScreen) => HTMLElement | null;
   /** Volta uma tela/página. */
-  back: (where: NavScreen) => void;
+  back: (where: NavigableScreen) => void;
 }
 
 export class MenuNavigation {
@@ -23,49 +23,49 @@ export class MenuNavigation {
   constructor(options: NavigationOptions) {
     this.options = options;
     window.addEventListener('pointerdown', () => document.body.classList.remove('nav-input'));
-    window.addEventListener('keydown', (e) => {
+    window.addEventListener('keydown', (event) => {
       const where = this.options.currentScreen();
       // tecla já usada (troca de tecla da pista) ou nada para navegar
-      if (e.defaultPrevented || !where || e.altKey || e.ctrlKey || e.metaKey) {
+      if (event.defaultPrevented || !where || event.altKey || event.ctrlKey || event.metaKey) {
         return;
       }
-      if (e.code === 'ArrowDown' || e.code === 'ArrowUp' || e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
-        e.preventDefault();
-        this.moveFocus(where, e.code === 'ArrowDown' || e.code === 'ArrowRight' ? 1 : -1);
-      } else if (e.code === 'Enter' || e.code === 'NumpadEnter') {
-        e.preventDefault();
-        if (!e.repeat) {
+      if (event.code === 'ArrowDown' || event.code === 'ArrowUp' || event.code === 'ArrowLeft' || event.code === 'ArrowRight') {
+        event.preventDefault();
+        this.moveFocus(where, event.code === 'ArrowDown' || event.code === 'ArrowRight' ? 1 : -1);
+      } else if (event.code === 'Enter' || event.code === 'NumpadEnter') {
+        event.preventDefault();
+        if (!event.repeat) {
           this.activateFocused(where);
         }
-      } else if (e.code === 'Backspace') {
-        e.preventDefault();
+      } else if (event.code === 'Backspace') {
+        event.preventDefault();
         this.options.back(where);
       }
     });
   }
 
   /** Botões da tela, na ordem em que aparecem. */
-  private screenControls(where: NavScreen): HTMLElement[] {
+  private screenControls(where: NavigableScreen): HTMLElement[] {
     return [...this.options.screenRoot(where).querySelectorAll<HTMLElement>('button:not(:disabled)')]
-      .filter((b) => b.getClientRects().length > 0);
+      .filter((button) => button.getClientRects().length > 0);
   }
 
   /** Botão da tela que está com o foco, ou o principal dela. */
-  private focusedControl(where: NavScreen): HTMLElement | null {
-    const el = document.activeElement;
-    if (el instanceof HTMLElement && this.screenControls(where).includes(el)) {
-      return el;
+  private focusedControl(where: NavigableScreen): HTMLElement | null {
+    const element = document.activeElement;
+    if (element instanceof HTMLElement && this.screenControls(where).includes(element)) {
+      return element;
     }
     return this.options.defaultControl(where);
   }
 
   /** Usuário navegando por teclado/controle: mostra o anel de foco. Um clique esconde. */
-  private markNavInput(): void {
+  private markNavigationInput(): void {
     document.body.classList.add('nav-input');
   }
 
-  moveFocus(where: NavScreen, step: 1 | -1): void {
-    this.markNavInput();
+  moveFocus(where: NavigableScreen, step: 1 | -1): void {
+    this.markNavigationInput();
     const items = this.screenControls(where);
     const current = this.focusedControl(where);
     const i = current ? items.indexOf(current) : -1;
@@ -80,14 +80,14 @@ export class MenuNavigation {
     }
   }
 
-  activateFocused(where: NavScreen): void {
-    this.markNavInput();
+  activateFocused(where: NavigableScreen): void {
+    this.markNavigationInput();
     const target = this.focusedControl(where);
     // Enter/A numa dificuldade já começa a partida
     (target?.closest('#difficulty') ? $('playBtn') : target)?.click();
   }
 
-  back(where: NavScreen): void {
+  back(where: NavigableScreen): void {
     this.options.back(where);
   }
 }
