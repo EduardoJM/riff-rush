@@ -212,6 +212,7 @@ export class Game {
     }
     this.clock?.pause();
     this.engine.setEnergyFx(false);
+    this.engine.stopApplause();
     this._stopShake();
   }
 
