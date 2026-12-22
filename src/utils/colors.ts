@@ -5,8 +5,8 @@ export type Rgb = [number, number, number];
 
 /** Converte uma cor hexadecimal ("#rrggbb") em RGB. */
 export function hexToRgb(hex: string): Rgb {
-  const n = parseInt(hex.slice(1), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  const value = parseInt(hex.slice(1), 16);
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
 }
 
 /** Multiplica um canal de cor, limitando a 255 e descartando a parte fracionária. */
@@ -24,11 +24,11 @@ export function rgba(rgb: Readonly<Rgb>, alpha = 1, brightness = 1): string {
   return `rgba(${r},${g},${b},${alpha})`;
 }
 
-/** Mistura duas cores: t = 0 dá `a`, t = 1 dá `b`. */
-export function mixRgb(a: Readonly<Rgb>, b: Readonly<Rgb>, t: number): Rgb {
+/** Mistura duas cores: amount = 0 dá `from`, amount = 1 dá `to`. */
+export function mixRgb(from: Readonly<Rgb>, to: Readonly<Rgb>, amount: number): Rgb {
   return [
-    a[0] + (b[0] - a[0]) * t,
-    a[1] + (b[1] - a[1]) * t,
-    a[2] + (b[2] - a[2]) * t,
+    from[0] + (to[0] - from[0]) * amount,
+    from[1] + (to[1] - from[1]) * amount,
+    from[2] + (to[2] - from[2]) * amount,
   ];
 }
