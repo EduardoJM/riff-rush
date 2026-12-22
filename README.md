@@ -13,15 +13,21 @@ npm run dev       # abre em http://localhost:5173
 npm run build     # gera a versão estática em dist/
 npm run typecheck # checa os tipos (TypeScript)
 npm run lint      # ESLint (npm run lint:fix corrige o que der automaticamente)
+npm test          # testes (Vitest)
 ```
+
+Os testes ficam ao lado do código, em arquivos `*.test.ts`. O `src/chart/songs.test.ts` carrega
+todas as músicas do `songs.json`: rode `npm test` depois de adicionar uma.
 
 Precisa de internet (para o YouTube).
 
 ## Deploy
 
 Cada push na branch `main` publica o jogo no GitHub Pages pelo workflow
-[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) (também dá para rodar à mão em
-*Actions → Deploy no GitHub Pages → Run workflow*). O site fica em
+[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml), mas só se lint, typecheck e testes
+passarem. Essa verificação fica em [`.github/workflows/check.yml`](.github/workflows/check.yml) e
+também roda nos pull requests. Dá para publicar à mão em
+*Actions → Deploy no GitHub Pages → Run workflow*. O site fica em
 `https://<usuário>.github.io/<repositório>/`.
 
 Na primeira vez, ative o Pages no repositório: *Settings → Pages → Build and deployment →
@@ -231,6 +237,7 @@ public/
   songs.json         lista de músicas
   charts/            charts das músicas
 .github/workflows/
+  check.yml          lint, typecheck e testes (pull requests e antes do deploy)
   deploy.yml         build e deploy no GitHub Pages
 vite.config.ts       caminho base do site (BASE_PATH)
 eslint.config.js     regras do ESLint
