@@ -10,7 +10,7 @@ import { ConcertBackdrop, type ConcertFrame } from './concert.ts';
 import { TRACK_SHAKE, TrackShake } from './track/shake.ts';
 
 /** O que o Stage lê de cada nota para desenhar. */
-export type StageNote = Pick<GameNote, 'time' | 'end' | 'dur' | 'lane' | 'state' | 'holding' | 'releaseTime' | 'energy'>;
+export type StageNote = Pick<GameNote, 'time' | 'end' | 'dur' | 'lane' | 'open' | 'state' | 'holding' | 'releaseTime' | 'energy'>;
 
 /** Dados de um frame. */
 export interface StageView {
@@ -82,12 +82,14 @@ const SHOWCASE_CX = 0.76;    // centro da pista na tela inicial (fração da lar
 const SHOWCASE_W = 0.48;     // largura da pista na tela inicial (fração da largura)
 const BG = '#07020f';
 const ENERGY = '#52f3ff';
+const OPEN_NOTE = '#b77dff'; // nota aberta: barra que atravessa todas as pistas
 const MULT_CSS: readonly string[] = ['#b9a8ff', '#b9a8ff', '#ffa31a', '#3dff7a', '#d04dff'];
 
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 
 const LANE_RGB = LANE_COLORS.map(hexToRgb);
 const ENERGY_RGB = hexToRgb(ENERGY);
+const OPEN_NOTE_RGB = hexToRgb(OPEN_NOTE);
 const MULT_RGB = MULT_CSS.map(hexToRgb);
 
 /** Caminho em zigue-zague de (x0,y0) a (x1,y1), preso nas duas pontas. */
@@ -148,6 +150,8 @@ export class Stage {
   flash: number[];
   particles: Particle[];
   sparkTimers: number[];
+  /** faíscas da nota aberta longa (a mesma conta de sparkTimers, para todas as pistas) */
+  private openSparkTimer = 0;
   railRgb: Rgb;
   energyMix: number;
   bolts: Bolt[];
@@ -361,6 +365,28 @@ export class Stage {
     this.sparkTimers[lane] = 0.07;
     this.flash[lane] = Math.max(this.flash[lane], 0.6);
     this._burst(lane, LANE_RGB[lane], 5, 0.6, 0.35, 0.045);
+  }
+
+  /** Acerto da nota aberta: todas as pistas brilham. */
+  openHitEffect(perfect: boolean, energy: boolean): void {
+    const rgb = energy ? ENERGY_RGB : OPEN_NOTE_RGB;
+    for (let lane = 0; lane < this.lanes; lane++) {
+      this.flash[lane] = 1;
+      this._burst(lane, rgb, perfect ? 10 : 6, perfect ? 1.3 : 1, 0.55, 0.06);
+    }
+  }
+
+  /** Faíscas enquanto a nota aberta longa é segurada, em todas as pistas. */
+  openSustainSpark(deltaSeconds: number): void {
+    this.openSparkTimer -= deltaSeconds;
+    if (this.openSparkTimer > 0) {
+      return;
+    }
+    this.openSparkTimer = 0.07;
+    for (let lane = 0; lane < this.lanes; lane++) {
+      this.flash[lane] = Math.max(this.flash[lane], 0.6);
+      this._burst(lane, OPEN_NOTE_RGB, 2, 0.6, 0.35, 0.045);
+    }
   }
 
   missEffect(): void {
@@ -706,7 +732,14 @@ export class Stage {
     for (let k = visible.length - 1; k >= 0; k--) {
       const n = visible[k];
       const x = this.laneX(n.lane);
-      const rgb = n.energy ? ENERGY_RGB : LANE_RGB[n.lane];
+      let rgb = LANE_RGB[n.lane];
+      if (n.energy) {
+        rgb = ENERGY_RGB;
+      } else if (n.open) {
+        rgb = OPEN_NOTE_RGB;
+      }
+      // a nota aberta ocupa a largura de todas as pistas
+      const openHalfWidth = (this.lanes * LANE_W) / 2 - 0.12;
       const missed = n.state === NoteState.Missed;
       const dropped = n.state === NoteState.Hit && !n.holding;
 
@@ -721,17 +754,25 @@ export class Stage {
         const d1 = Math.min(HW_LEN - HW_NEAR, (n.end - t) * speed);
         if (d1 > d0) {
           const w = n.holding ? 0.15 + Math.sin(this.time * 40) * 0.025 : 0.12;
+          // rastro da nota aberta: faixa larga e mais transparente
+          const left = n.open ? -openHalfWidth : x - w;
+          const right = n.open ? openHalfWidth : x + w;
+          const trailAlpha = n.open ? 0.45 : 1;
           if (missed || dropped) {
             g.fillStyle = 'rgba(42,37,53,0.7)';
           } else if (n.holding) {
             g.fillStyle = rgba(rgb, 0.3);
-            this.quad(x - w * 2.6, x + w * 2.6, d0, d1, 0.02);
+            if (n.open) {
+              this.quad(left - 0.1, right + 0.1, d0, d1, 0.02);
+            } else {
+              this.quad(x - w * 2.6, x + w * 2.6, d0, d1, 0.02);
+            }
             g.fill();
-            g.fillStyle = rgba(rgb, 1, 1.4);
+            g.fillStyle = rgba(rgb, trailAlpha, 1.4);
           } else {
-            g.fillStyle = rgba(rgb, 0.85 * this.fog(d0), 0.8);
+            g.fillStyle = rgba(rgb, 0.85 * trailAlpha * this.fog(d0), 0.8);
           }
-          this.quad(x - w, x + w, d0, d1, 0.02);
+          this.quad(left, right, d0, d1, 0.02);
           g.fill();
         }
       }
@@ -745,6 +786,10 @@ export class Stage {
       }
       const f = this.fog(d);
       if (f <= 0) {
+        continue;
+      }
+      if (n.open) {
+        this._drawOpenNote(d, f, rgb, missed, openHalfWidth);
         continue;
       }
       const top = this.proj(x, d, 0.22);
@@ -791,6 +836,44 @@ export class Stage {
       g.fill();
       g.restore();
     }
+  }
+
+  /** Nota aberta: uma barra deitada de um lado a outro da pista, na profundidade `depth`. */
+  private _drawOpenNote(depth: number, fog: number, rgb: Rgb, missed: boolean, halfWidth: number): void {
+    const g = this.ctx;
+    const thickness = 0.3; // metade da espessura da barra, em profundidade
+    const bottom = 0.04;
+    const top = 0.26;
+    g.save();
+    g.globalAlpha = fog;
+    // halo
+    if (!missed) {
+      g.fillStyle = rgba(rgb, 0.3);
+      this.quad(-halfWidth - 0.15, halfWidth + 0.15, depth - thickness * 2, depth + thickness * 2, 0.02);
+      g.fill();
+    }
+    // frente da barra (espessura)
+    const frontLeftBottom = this.proj(-halfWidth, depth - thickness, bottom);
+    const frontRightBottom = this.proj(halfWidth, depth - thickness, bottom);
+    const frontRightTop = this.proj(halfWidth, depth - thickness, top);
+    const frontLeftTop = this.proj(-halfWidth, depth - thickness, top);
+    g.fillStyle = missed ? '#221e2c' : rgba(rgb, 1, 0.45);
+    g.beginPath();
+    g.moveTo(frontLeftBottom.x, frontLeftBottom.y);
+    g.lineTo(frontRightBottom.x, frontRightBottom.y);
+    g.lineTo(frontRightTop.x, frontRightTop.y);
+    g.lineTo(frontLeftTop.x, frontLeftTop.y);
+    g.closePath();
+    g.fill();
+    // topo
+    g.fillStyle = missed ? '#3a3548' : rgba(rgb, 1, 1.2);
+    this.quad(-halfWidth, halfWidth, depth - thickness, depth + thickness, top);
+    g.fill();
+    // faixa clara no meio
+    g.fillStyle = missed ? '#6a6578' : 'rgba(255,255,255,0.9)';
+    this.quad(-halfWidth * 0.9, halfWidth * 0.9, depth - thickness * 0.25, depth + thickness * 0.25, top + 0.005);
+    g.fill();
+    g.restore();
   }
 
   private _drawParticles(dt: number): void {

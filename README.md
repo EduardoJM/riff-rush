@@ -167,8 +167,8 @@ Em celular/tablet aparecem botões na tela.
 | `PART GUITAR`, `PART GUITAR COOP`, `PART RHYTHM`, `PART BASS`, `PART KEYS` | notas: Fácil 60–64, Médio 72–76, Difícil 84–88, Expert 96–100; star power 116 |
 | `song.ini` | nome, artista, `charter` e `delay` (o `.mid` não tem esses dados) |
 
-Notas abertas (nota base − 1 com `[ENHANCED_OPENS]`, ou SysEx do Phase Shift) são reconhecidas e
-ignoradas, como no `.chart`. As regras abaixo valem para os dois formatos.
+Notas abertas (nota base − 1 com `[ENHANCED_OPENS]`, ou SysEx do Phase Shift) são reconhecidas,
+como no `.chart`. As regras abaixo valem para os dois formatos.
 
 ## Regras dos charts
 
@@ -181,10 +181,10 @@ ignoradas, como no `.chart`. As regras abaixo valem para os dois formatos.
   "inacabada" e fica desabilitada (o jogo usa a mais próxima completa).
 - **Duração**: usa o `song_length` do `song.ini` quando existe; a partida termina logo depois da
   última nota da dificuldade jogada. Em trechos longos sem notas aparece "Próxima nota em X s".
+- **Notas abertas**: aparecem como uma barra violeta que atravessa todas as pistas e são acertadas
+  com qualquer tecla. Numa nota aberta longa, vale segurar qualquer pista.
 - **Limitações**: o jogo é só de apertar (sem palhetada), então HOPO, notas forçadas e tap são
-  tratados como notas normais. Notas abertas não existem aqui e são ignoradas (o menu avisa
-  quantas). Os arquivos de áudio da pasta são
-  ignorados: o som vem só do YouTube.
+  tratados como notas normais. Os arquivos de áudio da pasta são ignorados: o som vem só do YouTube.
 
 ## Sincronia
 

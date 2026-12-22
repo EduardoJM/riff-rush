@@ -131,23 +131,33 @@ describe('pickInstrument', () => {
 describe('buildNotes', () => {
   const chart = parseChart(CHART_TEXT);
 
-  it('converte as notas em segundos e ignora as abertas', () => {
+  it('converte as notas em segundos, com as abertas marcadas', () => {
     const built = buildNotes(chart, 'Single', 'Expert');
     expect(built?.maxFret).toBe(4);
-    expect(built?.notes.map((note) => [note.time, note.lane])).toEqual([
-      [0, 0], [0.5, 1], [1, 2], [2, 4],
+    expect(built?.notes.map((note) => [note.time, note.lane, note.open])).toEqual([
+      [0, 0, false], [0.5, 1, false], [1, 2, false], [1.5, 0, true], [2, 4, false],
     ]);
+  });
+
+  it('nota aberta e nota verde no mesmo tick não são a mesma nota', () => {
+    const openAndGreen = parseChart('[Song]\n{\n}\n[ExpertSingle]\n{\n0 = N 0 0\n0 = N 7 0\n}\n');
+    expect(buildNotes(openAndGreen, 'Single', 'Expert')?.notes).toHaveLength(2);
+  });
+
+  it('nota aberta não aumenta o número de pistas', () => {
+    const onlyOpen = parseChart('[Song]\n{\n}\n[ExpertSingle]\n{\n0 = N 7 0\n192 = N 1 0\n}\n');
+    expect(buildNotes(onlyOpen, 'Single', 'Expert')?.maxFret).toBe(1);
   });
 
   it('transforma em nota longa só o sustain maior que 1/4 de tempo', () => {
     const notes = buildNotes(chart, 'Single', 'Expert')?.notes ?? [];
     expect(notes[2].dur).toBeCloseTo(0.5);
-    expect(notes[3].dur).toBe(0); // sustain de 20 ticks
+    expect(notes[4].dur).toBe(0); // sustain de 20 ticks
   });
 
   it('marca a frase de energia de cada nota', () => {
     const notes = buildNotes(chart, 'Single', 'Expert')?.notes ?? [];
-    expect(notes.map((note) => note.phrase)).toEqual([null, null, null, 0]);
+    expect(notes.map((note) => note.phrase)).toEqual([null, null, null, null, 0]);
   });
 
   it('a nota no fim exato de uma frase de energia é da frase seguinte', () => {
