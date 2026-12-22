@@ -86,6 +86,15 @@
       "inicioNoVideo": -4.0,
       "chart": "charts/accept-balls-to-the-wall/notes.mid",
       "cover": "charts/accept-balls-to-the-wall/album.jpg"
+    },
+    {
+      "nome": "I Wanna Be Sedated",
+      "banda": "Ramones",
+      "ano": 1978,
+      "youtube": "https://www.youtube.com/watch?v=bm51ihfi1p4",
+      "inicioNoVideo": -1.5,
+      "chart": "charts/the-ramones-i-wanna-be-sedated/notes.mid",
+      "cover": "charts/the-ramones-i-wanna-be-sedated/album.jpg"
     }
   ]
 }
