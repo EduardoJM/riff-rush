@@ -66,6 +66,7 @@ if (import.meta.env.DEV) {
 }
 
 stage.onLayout = () => video.place(stage.videoRect());
+stage.onAmplifierImpact = (strength) => engine.playThud(strength);
 video.place(stage.videoRect());
 
 const DIFFICULTY_ORDER = Object.keys(DIFFICULTIES) as DifficultyKey[];

@@ -4,6 +4,7 @@
 export const TRACK_SHAKE = {
   miss: 0.06,
   rise: 0.1,
+  amplifier: 0.16,
   lightning: 0.12,
   energy: 0.25,
 } as const;
