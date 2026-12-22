@@ -91,7 +91,7 @@ export const en: Messages = {
     loadingVideo: 'Loading video…',
     clickVideo: 'Your browser blocked the sound: click the video to start ▶',
     buffering: 'Loading…',
-    nextNote: (seconds) => `Next note in ${seconds} seconds`,
+    nextNote: (seconds) => `Next note in ${seconds} s`,
   },
 
   controls: {
@@ -113,7 +113,7 @@ export const en: Messages = {
     padConflict: (actions) =>
       `That button is already used for ${actions.join(' and ')}. Change ${actions.length > 1 ? 'one of them' : 'that action'} first.`,
     padReserved: 'The controller\'s center button can\'t be used.',
-    lane: (count) => `lane ${count}`,
+    lane: (laneNumber) => `lane ${laneNumber}`,
     energy: 'Energy',
     pause: 'Pause',
     confirm: 'Select (menu)',

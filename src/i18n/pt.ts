@@ -92,7 +92,7 @@ export const pt = {
     loadingVideo: 'Carregando vídeo…',
     clickVideo: 'O navegador bloqueou o som: clique no vídeo para começar ▶',
     buffering: 'Carregando…',
-    nextNote: (seconds: number) => `Próxima nota em ${seconds} seconds`,
+    nextNote: (seconds: number) => `Próxima nota em ${seconds} s`,
   },
 
   controls: {
@@ -114,7 +114,7 @@ export const pt = {
     padConflict: (actions: string[]) =>
       `Esse botão já é usado em ${actions.join(' e ')}. Troque ${actions.length > 1 ? 'uma delas' : 'essa ação'} antes.`,
     padReserved: 'O botão central do controle não pode ser usado.',
-    lane: (count: number) => `pista ${count}`,
+    lane: (laneNumber: number) => `pista ${laneNumber}`,
     energy: 'Energia',
     pause: 'Pausar',
     confirm: 'Escolher (menu)',
