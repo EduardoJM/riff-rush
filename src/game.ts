@@ -48,7 +48,7 @@ export type JudgeKind = 'perfect' | 'good' | 'miss' | 'energy' | '';
 export interface GameHud {
   score(v: number): void;
   combo(v: number): void;
-  mult(v: number, energy: boolean): void;
+  multiplier(value: number, energy: boolean): void;
   energy(v: number, active: boolean, ready: boolean): void;
   energyZap(): void;
   progress(p: number): void;
@@ -148,7 +148,7 @@ export class Game {
     this.lanes = chart.lanes;
     this.notes = chart.notes.map((n): GameNote => ({
       ...n,
-      end: n.time + n.dur,
+      end: n.time + n.duration,
       state: NoteState.Pending,
       holding: false,
       releaseTime: 0,
@@ -356,7 +356,7 @@ export class Game {
       this._applause(Math.log2(q));
     }
     this.score += NOTE_POINTS * this.multiplier;
-    if (n.dur > 0) {
+    if (n.duration > 0) {
       n.holding = true;
       n.lastT = n.time;
       this.holding.add(n);
@@ -473,7 +473,7 @@ export class Game {
     const h = this.hud;
     h.score(Math.floor(this.score));
     h.combo(this.combo);
-    h.mult(this.multiplier, this.energyActive);
+    h.multiplier(this.multiplier, this.energyActive);
     h.energy(this.energy, this.energyActive, this.energy >= 0.5 && !this.energyActive);
     h.progress(Math.max(0, t) / this.duration);
     const count = t < 0 && !c.waiting ? Math.ceil(-t) : 0;
@@ -544,7 +544,7 @@ export class Game {
       speed: this.speed,
       notes: this.notes,
       beats: this.beats,
-      mult: this.baseMult,
+      multiplier: this.baseMult,
       energyActive: this.energyActive,
       // a contagem começa em -LEAD_IN: até lá a pista fica escondida
       rise: Math.min(1, Math.max(0, (this.t + LEAD_IN) / HIGHWAY_RISE)),

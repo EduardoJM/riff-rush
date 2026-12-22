@@ -8,7 +8,7 @@ import type { Stage, StageNote } from './stage.ts';
 export interface DemoState {
   notes: StageNote[];
   /** multiplicador do combo (1–4), sem a energia */
-  mult: number;
+  multiplier: number;
   /** barra de energia (0–1) */
   energy: number;
   energyActive: boolean;
@@ -16,7 +16,7 @@ export interface DemoState {
 
 export const DEMO_LANES = 5;
 const STEP = 0.25;     // duração de um passo do riff (s)
-const BAR = 16 * STEP; // duração do riff (s)
+const RIFF_DURATION = 16 * STEP; // duração do riff (s)
 const AHEAD = 12;      // quanto gerar à frente (s): mais do que a pista mostra
 const PRESS = 0.12;    // quanto tempo o botão fica apertado numa nota curta (s)
 
@@ -34,19 +34,19 @@ export class Demo {
   private nextBar = 0;
   private firstBar = 0;
   /** último riff em que a pista entrou */
-  private bar = -1;
+  private currentBar = -1;
   private combo = 0;
-  private releases: { lane: number; at: number }[] = [];
-  readonly state: DemoState = { notes: [], mult: 1, energy: 0, energyActive: false };
+  private releases: { lane: number; releaseAt: number }[] = [];
+  readonly state: DemoState = { notes: [], multiplier: 1, energy: 0, energyActive: false };
 
   constructor(stage: Stage) {
     this.stage = stage;
   }
 
-  /** Recomeça o ciclo a partir do tempo `t`. */
-  start(t: number): void {
-    this.firstBar = this.nextBar = Math.floor(t / BAR) + 1;
-    this.bar = -1;
+  /** Recomeça o ciclo a partir do tempo `time`. */
+  start(time: number): void {
+    this.firstBar = this.nextBar = Math.floor(time / RIFF_DURATION) + 1;
+    this.currentBar = -1;
     this.releases = [];
     this.state.notes = [];
     this._resetScore();
@@ -54,7 +54,7 @@ export class Demo {
 
   private _resetScore(): void {
     this.combo = 0;
-    this.state.mult = 1;
+    this.state.multiplier = 1;
     this.state.energy = 0;
     this.state.energyActive = false;
   }
@@ -63,72 +63,72 @@ export class Demo {
     return (bar - this.firstBar) % CYCLE;
   }
 
-  update(t: number, dt: number): void {
-    const s = this.state;
-    while (this.nextBar * BAR < t + AHEAD) {
+  update(time: number, deltaSeconds: number): void {
+    const state = this.state;
+    while (this.nextBar * RIFF_DURATION < time + AHEAD) {
       const energy = ENERGY_BARS.includes(this._cycleBar(this.nextBar));
       for (const [step, lane, steps = 0] of RIFF) {
-        const time = this.nextBar * BAR + step * STEP;
-        const dur = steps * STEP;
-        s.notes.push({
-          time, dur, end: time + dur, lane, open: false, energy, state: NoteState.Pending, holding: false, releaseTime: 0,
+        const noteTime = this.nextBar * RIFF_DURATION + step * STEP;
+        const duration = steps * STEP;
+        state.notes.push({
+          time: noteTime, duration, end: noteTime + duration, lane, open: false, energy, state: NoteState.Pending, holding: false, releaseTime: 0,
         });
       }
       this.nextBar++;
     }
 
-    const bar = Math.floor(t / BAR);
-    if (bar !== this.bar && bar >= this.firstBar) {
-      this.bar = bar;
-      const c = this._cycleBar(bar);
-      if (c === 0) {
+    const bar = Math.floor(time / RIFF_DURATION);
+    if (bar !== this.currentBar && bar >= this.firstBar) {
+      this.currentBar = bar;
+      const cycleBar = this._cycleBar(bar);
+      if (cycleBar === 0) {
         this._resetScore();
-      } else if (c === ACTIVATE_BAR) {
-        s.energyActive = true;
+      } else if (cycleBar === ACTIVATE_BAR) {
+        state.energyActive = true;
       }
       // a frase brilhante terminou no riff anterior
-      if (ENERGY_BARS.includes(c - 1)) {
-        s.energy = Math.min(1, s.energy + ENERGY_PER_PHRASE);
+      if (ENERGY_BARS.includes(cycleBar - 1)) {
+        state.energy = Math.min(1, state.energy + ENERGY_PER_PHRASE);
       }
     }
-    if (s.energyActive) {
-      s.energy = Math.max(0, s.energy - ENERGY_DRAIN * dt);
-      s.energyActive = s.energy > 0;
+    if (state.energyActive) {
+      state.energy = Math.max(0, state.energy - ENERGY_DRAIN * deltaSeconds);
+      state.energyActive = state.energy > 0;
     }
 
-    this.releases = this.releases.filter(({ lane, at }) => {
-      if (at > t) {
+    this.releases = this.releases.filter(({ lane, releaseAt }) => {
+      if (releaseAt > time) {
         return true;
       }
       this.stage.setPressed(lane, false);
       return false;
     });
 
-    for (const n of s.notes) {
-      if (n.time > t) {
+    for (const note of state.notes) {
+      if (note.time > time) {
         break;
       }
-      if (n.state === NoteState.Pending) {
-        n.state = NoteState.Hit;
-        n.holding = n.dur > 0;
-        n.releaseTime = n.time;
+      if (note.state === NoteState.Pending) {
+        note.state = NoteState.Hit;
+        note.holding = note.duration > 0;
+        note.releaseTime = note.time;
         this.combo++;
-        s.mult = Math.min(4, 1 + Math.floor(this.combo / 10));
-        this.stage.setPressed(n.lane, true);
-        this.stage.hitEffect(n.lane, true, s.energyActive);
-        this.releases.push({ lane: n.lane, at: Math.max(n.end, n.time + PRESS) });
+        state.multiplier = Math.min(4, 1 + Math.floor(this.combo / 10));
+        this.stage.setPressed(note.lane, true);
+        this.stage.hitEffect(note.lane, true, state.energyActive);
+        this.releases.push({ lane: note.lane, releaseAt: Math.max(note.end, note.time + PRESS) });
       }
-      if (n.holding) {
-        if (t >= n.end) {
-          n.holding = false;
-          n.releaseTime = n.end;
+      if (note.holding) {
+        if (time >= note.end) {
+          note.holding = false;
+          note.releaseTime = note.end;
         } else {
-          this.stage.sustainSpark(n.lane, dt);
+          this.stage.sustainSpark(note.lane, deltaSeconds);
         }
       }
     }
-    while (s.notes.length && s.notes[0].end < t - 1) {
-      s.notes.shift();
+    while (state.notes.length && state.notes[0].end < time - 1) {
+      state.notes.shift();
     }
   }
 }

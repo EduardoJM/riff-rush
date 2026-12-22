@@ -10,7 +10,7 @@ import { ConcertBackdrop, type ConcertFrame } from './concert.ts';
 import { TRACK_SHAKE, TrackShake } from './track/shake.ts';
 
 /** O que o Stage lê de cada nota para desenhar. */
-export type StageNote = Pick<GameNote, 'time' | 'end' | 'dur' | 'lane' | 'open' | 'state' | 'holding' | 'releaseTime' | 'energy'>;
+export type StageNote = Pick<GameNote, 'time' | 'end' | 'duration' | 'lane' | 'open' | 'state' | 'holding' | 'releaseTime' | 'energy'>;
 
 /** Dados de um frame. */
 export interface StageView {
@@ -19,7 +19,7 @@ export interface StageView {
   speed: number;
   notes: StageNote[];
   beats: Beat[];
-  mult: number;
+  multiplier: number;
   energyActive: boolean;
   /** pista entrando por baixo da tela: 0 = escondida, 1 = no lugar (padrão) */
   rise?: number;
@@ -611,7 +611,7 @@ export class Stage {
     }
 
     // trilhos laterais (cor = multiplicador / energia)
-    const target = v.energyActive ? ENERGY_RGB : MULT_RGB[Math.min(4, v.mult || 1)];
+    const target = v.energyActive ? ENERGY_RGB : MULT_RGB[Math.min(4, v.multiplier || 1)];
     for (let k = 0; k < 3; k++) {
       this.railRgb[k] += (target[k] - this.railRgb[k]) * 0.1;
     }
@@ -716,7 +716,7 @@ export class Stage {
       if (n.time - t > ahead) {
         break;
       }
-      const sustain = n.dur > 0;
+      const sustain = n.duration > 0;
       if (n.state === NoteState.Hit && (!sustain || (!n.holding && n.releaseTime >= n.end - 1e-3))) {
         continue;
       }
@@ -743,7 +743,7 @@ export class Stage {
       const missed = n.state === NoteState.Missed;
       const dropped = n.state === NoteState.Hit && !n.holding;
 
-      if (n.dur > 0) {
+      if (n.duration > 0) {
         let start = n.time;
         if (n.holding) {
           start = t;

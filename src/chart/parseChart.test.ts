@@ -151,8 +151,8 @@ describe('buildNotes', () => {
 
   it('transforma em nota longa só o sustain maior que 1/4 de tempo', () => {
     const notes = buildNotes(chart, 'Single', 'Expert')?.notes ?? [];
-    expect(notes[2].dur).toBeCloseTo(0.5);
-    expect(notes[4].dur).toBe(0); // sustain de 20 ticks
+    expect(notes[2].duration).toBeCloseTo(0.5);
+    expect(notes[4].duration).toBe(0); // sustain de 20 ticks
   });
 
   it('marca a frase de energia de cada nota', () => {

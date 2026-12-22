@@ -138,7 +138,7 @@ function renderHomeSongs(): void {
 /** Multiplicador e energia da demonstração, nos itens que explicam cada um. */
 let homeHudKey = '';
 function renderHomeHud(): void {
-  const { mult: multiplier, energy, energyActive } = demo.state;
+  const { multiplier, energy, energyActive } = demo.state;
   const key = `${multiplier}|${energyActive}|${Math.round(energy * 100)}`;
   if (key === homeHudKey) {
     return;
@@ -692,7 +692,7 @@ function frame(now: number): void {
     const beats = menuBeatsAround(idleTime);
     stage.render(deltaSeconds, home
       ? { t: idleTime, speed: 8, beats, ...demo.state }
-      : { t: idleTime, speed: 8, notes: [], beats, mult: 1, energyActive: false });
+      : { t: idleTime, speed: 8, notes: [], beats, multiplier: 1, energyActive: false });
   }
   requestAnimationFrame(frame);
 }

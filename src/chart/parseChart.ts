@@ -96,7 +96,7 @@ export interface SongNote {
   /** nota aberta: uma barra que atravessa a pista, acertada com qualquer tecla */
   open: boolean;
   /** duração (s); 0 em notas curtas */
-  dur: number;
+  duration: number;
   /** índice da frase de energia, ou null */
   phrase: number | null;
 }
@@ -336,7 +336,7 @@ export function buildNotes(
     const time = toSec(rawNote.tick) + shift;
     // sustains muito curtos (menos de 1/4 de tempo) viram notas normais
     const duration = rawNote.len > chart.resolution / 4 ? toSec(rawNote.tick + rawNote.len) + shift - time : 0;
-    notes.push({ time, lane, open, dur: duration, phrase: phraseOf(rawNote.tick) });
+    notes.push({ time, lane, open, duration, phrase: phraseOf(rawNote.tick) });
   }
   // dois N iguais no mesmo tick (arquivo malformado): mantém um só
   const sameNote = (first: SongNote, second: SongNote): boolean =>

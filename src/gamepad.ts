@@ -56,33 +56,34 @@ export const PAD_RESERVED: readonly number[] = [PadButton.Home];
 const GAME_SLOTS: readonly PadSlot[] = ['lane:0', 'lane:1', 'lane:2', 'lane:3', 'lane:4', 'energy', 'pause'];
 const MENU_SLOTS: readonly PadSlot[] = ['confirm', 'back', 'pause'];
 
-export function getPadSlot(b: Readonly<PadBindings>, slot: PadSlot): number {
-  return slot.startsWith('lane:') ? b.lanes[Number(slot.slice(5))] : b[slot as Exclude<PadSlot, `lane:${number}`>];
+export function getPadSlot(bindings: Readonly<PadBindings>, slot: PadSlot): number {
+  return slot.startsWith('lane:') ? bindings.lanes[Number(slot.slice(5))] : bindings[slot as Exclude<PadSlot, `lane:${number}`>];
 }
 
-function setPadSlot(b: PadBindings, slot: PadSlot, button: number): void {
+function setPadSlot(bindings: PadBindings, slot: PadSlot, button: number): void {
   if (slot.startsWith('lane:')) {
-    b.lanes[Number(slot.slice(5))] = button;
+    bindings.lanes[Number(slot.slice(5))] = button;
   } else {
-    b[slot as Exclude<PadSlot, `lane:${number}`>] = button;
+    bindings[slot as Exclude<PadSlot, `lane:${number}`>] = button;
   }
 }
 
 /** Configuração válida: todos os botões existem e nenhum se repete dentro de um grupo. */
-export function validPadBindings(b: unknown): b is PadBindings {
-  if (!b || typeof b !== 'object') {
+export function validPadBindings(value: unknown): value is PadBindings {
+  if (!value || typeof value !== 'object') {
     return false;
   }
-  const p = b as Partial<PadBindings>;
-  if (!Array.isArray(p.lanes) || p.lanes.length !== DEFAULT_PAD.lanes.length) {
+  const partial = value as Partial<PadBindings>;
+  if (!Array.isArray(partial.lanes) || partial.lanes.length !== DEFAULT_PAD.lanes.length) {
     return false;
   }
-  const ok = (v: unknown): boolean => Number.isInteger(v) && (v as number) >= 0 && !PAD_RESERVED.includes(v as number);
-  if (![...p.lanes, p.energy, p.pause, p.confirm, p.back].every(ok)) {
+  const isUsableButton = (button: unknown): boolean =>
+    Number.isInteger(button) && (button as number) >= 0 && !PAD_RESERVED.includes(button as number);
+  if (![...partial.lanes, partial.energy, partial.pause, partial.confirm, partial.back].every(isUsableButton)) {
     return false;
   }
-  const bb = p as PadBindings;
-  return [GAME_SLOTS, MENU_SLOTS].every((group) => new Set(group.map((s) => getPadSlot(bb, s))).size === group.length);
+  const bindings = partial as PadBindings;
+  return [GAME_SLOTS, MENU_SLOTS].every((group) => new Set(group.map((slot) => getPadSlot(bindings, slot))).size === group.length);
 }
 
 /**
@@ -91,17 +92,17 @@ export function validPadBindings(b: unknown): b is PadBindings {
  * troca (quando trocar deixaria outro grupo com botão repetido).
  */
 export function assignPadButton(
-  b: Readonly<PadBindings>, slot: PadSlot, button: number,
+  bindings: Readonly<PadBindings>, slot: PadSlot, button: number,
 ): { ok: true; bindings: PadBindings } | { ok: false; conflict: PadSlot | null } {
   if (PAD_RESERVED.includes(button)) {
     return { ok: false, conflict: null };
   }
-  const next: PadBindings = { ...b, lanes: [...b.lanes] };
-  const old = getPadSlot(b, slot);
-  const groups = [GAME_SLOTS, MENU_SLOTS].filter((g) => g.includes(slot));
-  const other = groups.flat().find((s) => s !== slot && getPadSlot(b, s) === button) ?? null;
+  const next: PadBindings = { ...bindings, lanes: [...bindings.lanes] };
+  const previousButton = getPadSlot(bindings, slot);
+  const groups = [GAME_SLOTS, MENU_SLOTS].filter((group) => group.includes(slot));
+  const other = groups.flat().find((otherSlot) => otherSlot !== slot && getPadSlot(bindings, otherSlot) === button) ?? null;
   if (other) {
-    setPadSlot(next, other, old);
+    setPadSlot(next, other, previousButton);
   }
   setPadSlot(next, slot, button);
   return validPadBindings(next) ? { ok: true, bindings: next } : { ok: false, conflict: other };
@@ -152,21 +153,21 @@ export interface PadHandlers {
 }
 
 /** botões que repetem quando seguros (fora da partida) */
-const NAV_REPEAT: readonly number[] = [PadButton.Up, PadButton.Down, PadButton.Left, PadButton.Right];
-const STICK_DEAD = 0.6;
+const NAVIGATION_REPEAT: readonly number[] = [PadButton.Up, PadButton.Down, PadButton.Left, PadButton.Right];
+const STICK_DEAD_ZONE = 0.6;
 const REPEAT_DELAY = 400; // ms até começar a repetir ↑/↓ seguros
 const REPEAT_EVERY = 110; // ms entre repetições
 
 export class GamepadInput {
-  private readonly h: PadHandlers;
-  private prev: boolean[] = [];
+  private readonly handlers: PadHandlers;
+  private previousPressed: boolean[] = [];
   /** pistas apertadas agora (para soltar se o controle cair) */
   private held = new Set<number>();
   private repeatAt = new Map<number, number>();
   private index: number | null = null;
 
   constructor(handlers: PadHandlers) {
-    this.h = handlers;
+    this.handlers = handlers;
     window.addEventListener('gamepadconnected', () => this._refresh());
     window.addEventListener('gamepaddisconnected', () => this._refresh());
   }
@@ -183,71 +184,71 @@ export class GamepadInput {
       return;
     }
     const now = performance.now();
-    const pressed = pad.buttons.map((b) => b.pressed);
+    const pressed = pad.buttons.map((button) => button.pressed);
     // analógico esquerdo também vale como direcional (menu)
     const x = pad.axes[0] ?? 0, y = pad.axes[1] ?? 0;
-    pressed[PadButton.Up] ||= y < -STICK_DEAD;
-    pressed[PadButton.Down] ||= y > STICK_DEAD;
-    pressed[PadButton.Left] ||= x < -STICK_DEAD;
-    pressed[PadButton.Right] ||= x > STICK_DEAD;
+    pressed[PadButton.Up] ||= y < -STICK_DEAD_ZONE;
+    pressed[PadButton.Down] ||= y > STICK_DEAD_ZONE;
+    pressed[PadButton.Left] ||= x < -STICK_DEAD_ZONE;
+    pressed[PadButton.Right] ||= x > STICK_DEAD_ZONE;
 
-    pressed.forEach((on, i) => {
-      const was = this.prev[i] ?? false;
-      if (on && !was) {
+    pressed.forEach((isPressed, i) => {
+      const wasPressed = this.previousPressed[i] ?? false;
+      if (isPressed && !wasPressed) {
         this._press(i);
         this.repeatAt.set(i, now + REPEAT_DELAY);
-      } else if (!on && was) {
+      } else if (!isPressed && wasPressed) {
         this._release(i);
         this.repeatAt.delete(i);
-      } else if (on && NAV_REPEAT.includes(i) && !this.h.isPlaying()) {
-        const at = this.repeatAt.get(i) ?? Infinity;
-        if (now >= at) {
-          this.h.onButton?.(i, true);
+      } else if (isPressed && NAVIGATION_REPEAT.includes(i) && !this.handlers.isPlaying()) {
+        const repeatTime = this.repeatAt.get(i) ?? Infinity;
+        if (now >= repeatTime) {
+          this.handlers.onButton?.(i, true);
           this.repeatAt.set(i, now + REPEAT_EVERY);
         }
       }
     });
-    this.prev = pressed;
+    this.previousPressed = pressed;
   }
 
   private _press(button: number): void {
-    if (this.h.onButton?.(button, false)) {
+    if (this.handlers.onButton?.(button, false)) {
       return;
     }
-    const b = this.h.getBindings();
-    if (button === b.pause) {
-      this.h.onPause();
+    const bindings = this.handlers.getBindings();
+    if (button === bindings.pause) {
+      this.handlers.onPause();
       return;
     }
-    if (!this.h.isPlaying()) {
+    if (!this.handlers.isPlaying()) {
       return;
     }
-    if (button === b.energy) {
-      this.h.onEnergy();
+    if (button === bindings.energy) {
+      this.handlers.onEnergy();
       return;
     }
-    const lane = b.lanes.indexOf(button);
+    const lane = bindings.lanes.indexOf(button);
     if (lane >= 0) {
       this.held.add(lane);
-      this.h.onPress(lane);
+      this.handlers.onPress(lane);
     }
   }
 
   private _release(button: number): void {
-    const lane = this.h.getBindings().lanes.indexOf(button);
+    const lane = this.handlers.getBindings().lanes.indexOf(button);
     if (lane >= 0 && this.held.delete(lane)) {
-      this.h.onRelease(lane);
+      this.handlers.onRelease(lane);
     }
   }
 
   /** Primeiro controle conectado (de preferência com o layout "standard"). */
   private _pick(): Gamepad | null {
-    const pads = navigator.getGamepads().filter((p): p is Gamepad => !!p && p.connected);
-    const pad = pads.find((p) => p.mapping === 'standard') ?? pads[0] ?? null;
+    const pads = navigator.getGamepads().filter((gamepad): gamepad is Gamepad => !!gamepad && gamepad.connected);
+    const pad = pads.find((gamepad) => gamepad.mapping === 'standard') ?? pads[0] ?? null;
     if (pad && pad.index !== this.index) {
       this.index = pad.index;
-      this.prev = pad.buttons.map((b) => b.pressed); // não conta o que já estava apertado
-      this.h.onChange?.(pad);
+      this.previousPressed = pad.buttons.map((button) => button.pressed); // não conta o que já estava apertado
+      this.handlers.onChange?.(pad);
     }
     return pad;
   }
@@ -259,14 +260,14 @@ export class GamepadInput {
     }
     // o controle em uso caiu: solta as pistas e procura outro
     for (const lane of this.held) {
-      this.h.onRelease(lane);
+      this.handlers.onRelease(lane);
     }
     this.held.clear();
     this.repeatAt.clear();
     this.index = null;
-    this.prev = [];
+    this.previousPressed = [];
     if (!this._pick()) {
-      this.h.onChange?.(null);
+      this.handlers.onChange?.(null);
     }
   }
 }

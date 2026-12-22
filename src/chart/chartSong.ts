@@ -144,7 +144,7 @@ export class ChartSong {
     // pularInicio: as notas que ficaram antes do zero são descartadas
     const notes = res.notes.filter((n) => n.time >= 0);
     const start = notes.length ? notes[0].time : 0;
-    const end = notes.reduce((m, n) => Math.max(m, n.time + n.dur), 0);
+    const end = notes.reduce((latest, note) => Math.max(latest, note.time + note.duration), 0);
     return (this._charts[diffKey] = { lanes, notes, start, end });
   }
 }
