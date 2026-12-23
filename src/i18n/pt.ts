@@ -83,13 +83,16 @@ export const pt = {
     Keyboard: 'Teclado',
   },
 
+  loading: {
+    title: 'CARREGANDO',
+  },
+
   game: {
     perfect: 'PERFEITO',
     good: 'BOM',
     miss: 'ERROU',
     energy: 'ENERGIA!',
     energyGain: '+ ENERGIA',
-    loadingVideo: 'Carregando vídeo…',
     clickVideo: 'O navegador bloqueou o som: clique no vídeo para começar ▶',
     buffering: 'Carregando…',
     nextNote: (seconds: number) => `Próxima nota em ${seconds} s`,

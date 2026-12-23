@@ -1,7 +1,8 @@
 // HUD da partida: pontos, combo, multiplicador, energia, contagem e avisos.
 import { $ } from '../dom.ts';
 import type { GameHud, JudgeKind } from '../game.ts';
-import { formatNumber } from '../i18n/index.ts';
+import { formatNumber, messages } from '../i18n/index.ts';
+import type { LoadingScreen } from '../loading/loadingScreen.ts';
 import { applyShake } from './shake.ts';
 
 export class Hud implements GameHud {
@@ -15,6 +16,8 @@ export class Hud implements GameHud {
   // o que balança junto com os aplausos
   private readonly shakingElements = [$('scene'), $('videoWrap'), $('hud')];
   private zapTimer: number | undefined;
+
+  constructor(private readonly loadingScreen: LoadingScreen) {}
 
   /** Chama `update` só se o valor do campo mudou. */
   private _set(field: string, value: unknown, update: () => void): void {
@@ -79,6 +82,13 @@ export class Hud implements GameHud {
   /** Desloca a tela inteira (pista, vídeo e HUD); 0, 0, 0 volta ao normal. */
   shake(x: number, y: number, degrees: number): void {
     applyShake(this.shakingElements, x, y, degrees);
+  }
+  loading(progress: number | null): void {
+    if (progress === null) {
+      this.loadingScreen.hide();
+    } else {
+      this.loadingScreen.show(messages().loading.title, progress);
+    }
   }
   status(text: string): void { this._set('status', text, () => (this.elements.status.textContent = text)); }
   judge(text: string, kind: JudgeKind): void {

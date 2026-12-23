@@ -136,3 +136,54 @@ describe('nota aberta', () => {
     expect(game.notes[0].releaseTime).toBeCloseTo(2.1);
   });
 });
+
+describe('tela de carregamento', () => {
+  /** HUD que guarda as chamadas de `loading` e `status`. */
+  function recordingHud() {
+    const calls = { loading: [] as (number | null)[], status: [] as string[] };
+    const hud = new Proxy({}, {
+      get: (_target, property) => {
+        if (property === 'loading') {
+          return (progress: number | null) => calls.loading.push(progress);
+        }
+        if (property === 'status') {
+          return (text: string) => calls.status.push(text);
+        }
+        return () => undefined;
+      },
+    });
+    return { hud, calls };
+  }
+
+  function startWithHud() {
+    const chart = parseChart('[Song]\n{\nResolution = 192\n}\n[SyncTrack]\n{\n0 = B 120000\n}\n[ExpertSingle]\n{\n3840 = N 0 0\n}\n');
+    const { hud, calls } = recordingHud();
+    const game = new gameModule.Game({ stage: doNothing<Stage>(), engine: fakeEngine() as unknown as AudioEngine, hud: hud as never, onFinish: () => undefined });
+    game.setup(new ChartSong({ chart }), 'expert');
+    const clock = new FakeClock();
+    game.start(clock as unknown as VideoClock);
+    return { game, clock, calls };
+  }
+
+  it('aparece com o progresso enquanto o vídeo carrega, sem o aviso de texto', () => {
+    const { game, clock, calls } = startWithHud();
+    clock.phase = 'loading';
+    clock.waiting = true;
+    clock.loadProgress = 0.4;
+    game.update(1 / 60);
+    expect(calls.loading.at(-1)).toBe(0.4);
+    expect(calls.status.at(-1)).toBe('');
+  });
+
+  it('some quando a música começa e quando a partida é encerrada', () => {
+    const { game, clock, calls } = startWithHud();
+    clock.songTime = 0;
+    game.update(1 / 60);
+    expect(calls.loading.at(-1)).toBeNull();
+    clock.phase = 'loading';
+    clock.songTime = -3;
+    game.update(1 / 60);
+    game.stop();
+    expect(calls.loading.at(-1)).toBeNull();
+  });
+});

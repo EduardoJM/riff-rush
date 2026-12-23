@@ -15,6 +15,7 @@ import {
 } from './i18n/index.ts';
 import { $, find } from './dom.ts';
 import { Hud } from './hud/hud.ts';
+import { LoadingScreen } from './loading/loadingScreen.ts';
 import { ControlsSettings } from './menu/controlsSettings.ts';
 import { coverImage, coverOf, fillCover } from './menu/covers.ts';
 import { MenuNavigation, type NavigableScreen } from './menu/navigation.ts';
@@ -44,7 +45,10 @@ const VOLUME = 100; // volume do vídeo do YouTube
 
 const engine = new AudioEngine();
 const stage = new Stage($<HTMLCanvasElement>('scene'));
-const hud = new Hud();
+// a tela de carregamento cobre o jogo até a lista de músicas chegar
+const loadingScreen = new LoadingScreen($('loading'));
+loadingScreen.show(messages().loading.title);
+const hud = new Hud(loadingScreen);
 const video = new VideoPlayer($('videoWrap'));
 const game = new Game({ stage, engine, hud, onFinish: showResults });
 const demo = new Demo(stage); // pista tocando sozinha na tela inicial
@@ -415,6 +419,7 @@ async function initLibrary(): Promise<void> {
     libraryError = error;
   }
   libraryLoaded = true;
+  loadingScreen.hide();
   // a última música jogada fica marcada na lista
   entry = library.find((libraryEntry) => libraryEntry.id === settings.song) || null;
   refreshMenu();
