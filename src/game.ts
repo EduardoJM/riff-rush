@@ -55,6 +55,8 @@ export interface GameHud {
   countdown(value: number): void;
   shake(x: number, y: number, degrees: number): void;
   status(text: string): void;
+  /** tela de carregamento: fração do vídeo carregada (0 se desconhecida), ou null para esconder */
+  loading(progress: number | null): void;
   judge(text: string, kind: JudgeKind): void;
 }
 
@@ -196,6 +198,7 @@ export class Game {
   }
 
   stop(): void {
+    this.hud.loading(null);
     this.clock?.stop();
     this.clock = null;
     this.running = false;
@@ -490,6 +493,7 @@ export class Game {
     }
     hud.countdown(count);
     // trechos longos sem notas: avisa, para não parecer que o jogo travou
+    hud.loading(this._loadingProgress(clock, time));
     hud.status(this._statusText(clock, time));
 
     if (time > this.duration || clock.ended) {
@@ -497,12 +501,20 @@ export class Game {
     }
   }
 
-  /** Aviso no meio da tela: carregamento, espera ou trecho longo sem notas. */
-  private _statusText(clock: VideoClock, time: number): string {
+  /** Antes da contagem, o vídeo ainda carregando: quanto já carregou (0 a 1); senão null. */
+  private _loadingProgress(clock: VideoClock, time: number): number | null {
     // antes da contagem começar, qualquer espera ainda é "carregando o vídeo"
     const beforeCountdown = time <= -LEAD_IN + 0.01;
     if (clock.phase === 'loading' || (clock.waiting && beforeCountdown && !clock.blocked)) {
-      return `${messages().game.loadingVideo}${clock.loadProgress > 0 ? ' ' + Math.round(clock.loadProgress * 100) + '%' : ''}`;
+      return clock.loadProgress;
+    }
+    return null;
+  }
+
+  /** Aviso no meio da tela: espera ou trecho longo sem notas. */
+  private _statusText(clock: VideoClock, time: number): string {
+    if (this._loadingProgress(clock, time) !== null) {
+      return ''; // a tela de carregamento já avisa
     }
     if (clock.blocked) {
       return messages().game.clickVideo;

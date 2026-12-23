@@ -82,13 +82,16 @@ export const en: Messages = {
     Keyboard: 'Keys',
   },
 
+  loading: {
+    title: 'LOADING',
+  },
+
   game: {
     perfect: 'PERFECT',
     good: 'GOOD',
     miss: 'MISS',
     energy: 'ENERGY!',
     energyGain: '+ ENERGY',
-    loadingVideo: 'Loading video…',
     clickVideo: 'Your browser blocked the sound: click the video to start ▶',
     buffering: 'Loading…',
     nextNote: (seconds) => `Next note in ${seconds} s`,
