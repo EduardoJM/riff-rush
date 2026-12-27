@@ -1,7 +1,7 @@
 // Cenário de show atrás da pista: treliça com refletores, palco com caixas de
 // som e a plateia em silhueta na parte de baixo da tela.
-import { LANE_COLORS } from './config.ts';
-import { hexToRgb, mixRgb, rgba, type Rgb } from './utils/colors.ts';
+import { LANE_COLORS } from '../config.ts';
+import { hexToRgb, mixRgb, rgba, type Rgb } from '../utils/colors.ts';
 
 const LIGHT_RGB = LANE_COLORS.map(hexToRgb);
 const SPOT_COUNT = 8;

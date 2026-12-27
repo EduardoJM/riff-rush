@@ -14,7 +14,7 @@ export class Hud implements GameHud {
     countdown: $('countdown'), status: $('videoStatus'),
   };
   // o que balança junto com os aplausos
-  private readonly shakingElements = [$('scene'), $('videoWrap'), $('hud')];
+  private readonly shakingElements = [$('backdrop'), $('scene'), $('videoWrap'), $('hud')];
   private zapTimer: number | undefined;
 
   constructor(private readonly loadingScreen: LoadingScreen) {}

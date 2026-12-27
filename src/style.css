@@ -25,6 +25,26 @@ html, body {
 
 #scene { position: fixed; inset: 0; display: block; width: 100%; height: 100%; }
 
+/* cenas do fundo: cada uma numa camada; a que entra esmaece por cima da que sai */
+#backdrop { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+.scene-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  /* quase transparente (não 0): a camada preparada já fica desenhada antes da troca */
+  opacity: 0.001;
+  transition: opacity 1.5s ease;
+  will-change: opacity;
+}
+.scene-layer[hidden] { display: none; }
+.scene-layer.scene-visible { opacity: 1; }
+.scene-layer.scene-front { z-index: 1; }
+.scene-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.scene-svg { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.scene-video { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none; }
+.scene-crowd-glow { position: absolute; left: 0; top: 0; width: 100%; opacity: 0; will-change: opacity; }
+.scene-paused * { animation-play-state: paused !important; }
+
 .hidden { display: none !important; }
 
 /* ----------------------------------------------------------------- telas */

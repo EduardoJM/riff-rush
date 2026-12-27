@@ -16,6 +16,11 @@ import {
 import { $, find } from './dom.ts';
 import { Hud } from './hud/hud.ts';
 import { LoadingScreen } from './loading/loadingScreen.ts';
+import { ConcertScene } from './scenes/concertScene.ts';
+import { CrowdScene } from './scenes/crowdScene.ts';
+import { IntroScene } from './scenes/introScene.ts';
+import { SceneDirector } from './scenes/sceneDirector.ts';
+import { SkylineScene } from './scenes/skylineScene.ts';
 import { ControlsSettings } from './menu/controlsSettings.ts';
 import { coverImage, coverOf, fillCover } from './menu/covers.ts';
 import { MenuNavigation, type NavigableScreen } from './menu/navigation.ts';
@@ -44,13 +49,19 @@ const VOLUME = 100; // volume do vídeo do YouTube
 // ----------------------------------------------------------------- objetos
 
 const engine = new AudioEngine();
-const stage = new Stage($<HTMLCanvasElement>('scene'));
+// cenas do fundo, em ordem; o jogo passa de uma para a outra a cada `interval` segundos
+const scenes = new SceneDirector($('backdrop'), [new ConcertScene(), new CrowdScene(), new SkylineScene()], {
+  interval: 20,
+  // abertura de cada música, fora do rodízio
+  intro: new IntroScene(),
+});
+const stage = new Stage($<HTMLCanvasElement>('scene'), scenes);
 // a tela de carregamento cobre o jogo até a lista de músicas chegar
 const loadingScreen = new LoadingScreen($('loading'));
 loadingScreen.show(messages().loading.title);
 const hud = new Hud(loadingScreen);
 const video = new VideoPlayer($('videoWrap'));
-const game = new Game({ stage, engine, hud, onFinish: showResults });
+const game = new Game({ stage, engine, hud, onFinish: showResults, onCountdown: () => scenes.playIntro() });
 const demo = new Demo(stage); // pista tocando sozinha na tela inicial
 const celebration = new Celebration(engine);
 const phone = new Phone(() => !game.running && !isHome());
@@ -463,6 +474,8 @@ function startGame(): void {
   const clock = new VideoClock(video, { leadIn: LEAD_IN, onError });
   game.start(clock);
   clock.load(videoId, VOLUME).catch(onError);
+  // enquanto a música carrega, as cenas do fundo também carregam (vídeos inclusive)
+  void scenes.load();
 }
 
 function togglePause(): void {
