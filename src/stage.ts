@@ -1,12 +1,13 @@
 // Toda a parte visual em Canvas 2D: pista em perspectiva (projeção feita à
-// mão), notas, botões, partículas e céu; o palco do show fica em concert.ts.
+// mão), notas, botões, partículas e o sol; o fundo fica nas cenas (src/scenes).
 import { LANE_COLORS } from './config.ts';
 import type { Point } from './utils/math/point.ts';
 import type { Rect } from './utils/math/rect.ts';
 import { hexToRgb, rgba, type Rgb } from './utils/colors.ts';
 import { NoteState, type GameNote } from './game.ts';
 import type { Beat } from './chart/parseChart.ts';
-import { ConcertBackdrop, type ConcertFrame } from './concert.ts';
+import type { SceneDirector } from './scenes/sceneDirector.ts';
+import type { SceneFrame } from './scenes/scene.ts';
 import { TRACK_SHAKE, TrackShake } from './track/shake.ts';
 import { AmplifierCounter } from './track/amplifier.ts';
 import { amplifierImpacts, amplifierPose } from './track/amplifierDrop.ts';
@@ -59,13 +60,6 @@ interface Bolt {
   paths: BoltPath[] | null;
 }
 
-interface Star {
-  x: number;
-  y: number;
-  size: number;
-  /** fase do brilho */
-  twinklePhase: number;
-}
 
 /** Ponto projetado na tela, com a escala da perspectiva. */
 interface Projected {
@@ -84,7 +78,6 @@ const FOG_FAR = 66;
 const SHOWCASE_MIN_WIDTH = 1100; // a partir dessa largura (px) a pista fica ao lado do texto da tela inicial (igual ao CSS)
 const SHOWCASE_CENTER_X = 0.76;    // centro da pista na tela inicial (fração da largura)
 const SHOWCASE_WIDTH = 0.48;     // largura da pista na tela inicial (fração da largura)
-const BACKGROUND = '#07020f';
 const ENERGY = '#52f3ff';
 const OPEN_NOTE = '#b77dff'; // nota aberta: barra que atravessa todas as pistas
 const DUST_RGB: Rgb = [190, 178, 210]; // poeira quando o amplificador bate no chão
@@ -164,10 +157,8 @@ export class Stage {
   videoMode: boolean;
   /** tela inicial: a pista vai para a direita, abrindo espaço para o texto */
   private showcase = false;
-  stars: Star[];
   /** rise do frame anterior, para tremer a tela quando a pista chega no lugar */
   private lastRise = 1;
-  private readonly concert = new ConcertBackdrop();
   private readonly amplifier = new AmplifierCounter();
   /** segundos desde que a pista chegou no lugar (queda do amplificador); null = sem amplificador */
   private amplifierElapsed: number | null = null;
@@ -196,7 +187,8 @@ export class Stage {
   /** profundidade (negativa) em que as notas somem: depois da ponta da pista */
   despawn = DESPAWN;
 
-  constructor(canvas: HTMLCanvasElement) {
+  /** `scenes`: as cenas do fundo, desenhadas atrás deste canvas */
+  constructor(canvas: HTMLCanvasElement, private readonly scenes?: SceneDirector) {
     this.canvas = canvas;
     const context = canvas.getContext('2d');
     if (!context) {
@@ -214,9 +206,6 @@ export class Stage {
     this.bolts = [];
     this.boltFlash = 0;
     this.videoMode = false;
-    this.stars = Array.from({ length: 240 }, () => ({
-      x: Math.random(), y: Math.random(), size: 0.4 + Math.random() * 1.2, twinklePhase: Math.random() * 6,
-    }));
     window.addEventListener('resize', () => this.resize());
     this.resize();
     this.build(5);
@@ -490,28 +479,6 @@ export class Stage {
   }
 
   // ---------------------------------------------------------------- cenário
-
-  private _drawSky(): void {
-    const { context, width, height, horizonY } = this;
-    const sky = context.createLinearGradient(0, 0, 0, horizonY);
-    sky.addColorStop(0, BACKGROUND);
-    sky.addColorStop(1, '#2a0b3e');
-    context.fillStyle = sky;
-    context.fillRect(-20, -20, width + 40, horizonY + 20);
-    const ground = context.createLinearGradient(0, horizonY, 0, height);
-    ground.addColorStop(0, '#1a0626');
-    ground.addColorStop(0.25, BACKGROUND);
-    context.fillStyle = ground;
-    context.fillRect(-20, horizonY, width + 40, height - horizonY + 20);
-
-    for (const star of this.stars) {
-      const y = star.y * horizonY * 0.95;
-      context.globalAlpha = 0.35 + 0.5 * (0.5 + 0.5 * Math.sin(this.time * 2 + star.twinklePhase)) * (1 - y / horizonY);
-      context.fillStyle = '#fff';
-      context.fillRect(star.x * width, y, star.size, star.size);
-    }
-    context.globalAlpha = 1;
-  }
 
   private _drawSun(): void {
     const { context, centerX, horizonY } = this;
@@ -998,22 +965,24 @@ export class Stage {
     }
     const pulse = Math.exp(-Math.max(0, view.time - lastBeat) * 7);
 
+    // o fundo é das cenas, numa camada atrás deste canvas
+    const frame: SceneFrame = {
+      width: this.width, height: this.height, pixelRatio: this.pixelRatio, centerX: this.centerX,
+      horizonY: this.horizonY, time: this.time, deltaSeconds, pulse, energyMix: this.energyMix, energyRgb: ENERGY_RGB,
+    };
+    this.scenes?.update(frame);
+
     const shakeOffset = this.trackShake.update(deltaSeconds, this.unitPixels);
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.clearRect(0, 0, this.canvas.width, this.canvas.height);
     context.setTransform(this.pixelRatio, 0, 0, this.pixelRatio, 0, 0);
     context.translate(shakeOffset.x, shakeOffset.y + pulse * 1.5);
 
-    const frame: ConcertFrame = {
-      width: this.width, height: this.height, centerX: this.centerX, horizonY: this.horizonY,
-      time: this.time, pulse, energyMix: this.energyMix, energyRgb: ENERGY_RGB,
-    };
-    this._drawSky();
-    this.concert.drawBack(context, frame);
     if (this.videoMode) {
       this._drawVideoGlow();
     } else {
       this._drawSun();
     }
-    this.concert.drawCrowd(context, frame);
     // pista subindo do pé da tela (início da partida)
     const rise = view.rise ?? 1;
     if (rise >= 1 && this.lastRise < 1) {

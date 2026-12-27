@@ -83,6 +83,8 @@ export interface GameOptions {
   engine: AudioEngine;
   hud: GameHud;
   onFinish: (result: GameResult) => void;
+  /** a contagem antes da música começou (a pista sobe) */
+  onCountdown?: () => void;
 }
 
 /**
@@ -99,6 +101,7 @@ export class Game {
   private readonly engine: AudioEngine;
   private readonly hud: GameHud;
   private readonly onFinish: (result: GameResult) => void;
+  private readonly onCountdown?: () => void;
   running = false;
   paused = false;
   notes: GameNote[] = [];
@@ -134,11 +137,12 @@ export class Game {
   private lastCount = 0;
   private shake: Shake | null = null;
 
-  constructor({ stage, engine, hud, onFinish }: GameOptions) {
+  constructor({ stage, engine, hud, onFinish, onCountdown }: GameOptions) {
     this.stage = stage;
     this.engine = engine;
     this.hud = hud;
     this.onFinish = onFinish;
+    this.onCountdown = onCountdown;
   }
 
   setup(song: ChartSong, difficulty: DifficultyKey): void {
@@ -486,6 +490,7 @@ export class Game {
       // primeiro número da contagem: a pista sobe
       if (this.lastCount === 0) {
         this.engine.playRise(HIGHWAY_RISE);
+        this.onCountdown?.();
       }
     }
     if (count) {

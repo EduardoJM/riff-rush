@@ -202,6 +202,28 @@ mostrar; no `index.html`, `data-i18n="chave"` (conteúdo) ou `data-i18n-label="c
 aria-label), com as chaves da seção `html`. O `pt.ts` define quais textos existem, e o build falha se
 faltar algum no `en.ts`.
 
+## Cenas do fundo
+
+O fundo atrás da pista é uma lista de cenas, informada ao `SceneDirector` em `src/main.ts`. O jogo
+passa de uma para a outra a cada `interval` segundos (45 por padrão), com um esmaecer cruzado que
+espera uma batida da música. Uma cena pode ter um tempo próprio na tela com `readonly duration = 20`
+(em segundos); sem ele, vale o `interval`. Fora do rodízio há a abertura (`intro`, a `IntroScene`):
+quando a contagem de uma música começa, `scenes.playIntro()` põe a abertura na tela, ela fica o tempo
+do vídeo e devolve a tela à próxima cena do rodízio. A próxima cena é preparada alguns segundos antes, quando o navegador
+está ocioso, para a troca não travar a tela. Ao começar uma partida, enquanto a música carrega,
+`scenes.load()` já monta todas as cenas (baixa os vídeos), para nenhuma esperar download na hora de
+entrar.
+
+Para criar uma cena, estenda `Scene` (desenho próprio, como o show em canvas), `SvgScene` (um SVG
+com as animações dele) ou `VideoScene` (um vídeo em loop, sem som) e implemente `animate(frame)`, chamado a cada frame só enquanto a cena está
+na tela. O `frame` traz o tamanho da tela, o horizonte da pista, a batida (`pulse`) e a energia. Num
+SVG de cena, `data-horizon` no `<svg>` diz o y do horizonte do desenho (ele fica em cima do horizonte
+da pista) e `data-ground` a cor do chão abaixo do desenho. Numa cena de vídeo, as opções `horizon`
+(y do horizonte em pixels do vídeo) e `ground` fazem o mesmo papel; o vídeo só toca enquanto a cena
+está na tela. `fit: 'cover'` faz o vídeo cobrir a tela toda, e `loop: false` toca o vídeo uma vez, do
+começo, a cada entrada, com a cena durando o tempo do vídeo. Os vídeos de cena vão sem faixa de
+áudio.
+
 ## Estrutura
 
 ```
@@ -211,13 +233,23 @@ src/
   demo.ts            pista tocando sozinha na tela inicial
   clock.ts           relógio da partida guiado pelo vídeo (carregar, contagem, buffering, pausa)
   video.ts           player do YouTube e tempo suavizado do vídeo
-  stage.ts           visual em Canvas 2D: pista em perspectiva, notas, efeitos, cenário
-  concert.ts         cenário de show: refletores, palco, caixas de som, plateia
+  stage.ts           visual em Canvas 2D: pista em perspectiva, notas, efeitos, sol
   input.ts           teclado e botões de toque
   gamepad.ts         controles de videogame (Gamepad API)
   settings.ts        configurações do jogador e recordes (localStorage)
   dom.ts             acesso aos elementos do index.html
   toast.ts           aviso rápido no pé da tela
+  scenes/
+    scene.ts         classe de base das cenas do fundo
+    sceneDirector.ts alterna as cenas com esmaecer cruzado
+    placement.ts     posiciona SVG e vídeo com o horizonte em cima do da pista
+    svgScene.ts      base para cenas feitas de um SVG
+    videoScene.ts    base para cenas feitas de um vídeo em loop
+    concertScene.ts  o show: céu, refletores, palco, caixas de som, plateia (canvas)
+    concertBackdrop.ts  desenho do palco e da plateia
+    skylineScene.ts  cidade à noite (skyline.svg)
+    crowdScene.ts    plateia de costas diante do palco (publico_costas_loop.mp4)
+    introScene.ts    abertura de cada música: zoom no amplificador (riff-rush-zoom.mp4)
   hud/
     hud.ts           HUD da partida: pontos, combo, multiplicador, energia, contagem
     shake.ts         balanço da tela nos aplausos e na comemoração
@@ -239,6 +271,7 @@ src/
   config.ts          dificuldades, cores, teclas, pontuação
   utils/
     colors.ts        tipo Rgb, hexToRgb, rgba e mixRgb
+    svg.ts           prefixar ids e classes de um SVG posto na página
     html.ts          escapar texto para HTML
     math/
       point.ts       tipo Point ({ x, y })
